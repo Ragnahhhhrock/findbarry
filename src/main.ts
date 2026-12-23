@@ -1,0 +1,258 @@
+import './style.css';
+import { Application, Graphics } from 'pixi.js';
+import { buildAtlas } from './atlas';
+import { GameAudio } from './audio';
+import { Camera } from './camera';
+import { LEVELS, WRONG_TAP_PENALTY } from './levels';
+import { css, PALETTES } from './palettes';
+import { barryLook, Person } from './person';
+import { mulberry32 } from './rng';
+import { World } from './world';
+
+type State = 'menu' | 'briefing' | 'playing' | 'paused' | 'won' | 'lost';
+
+const stage = document.getElementById('stage')!;
+const ui = document.getElementById('ui')!;
+const app = new Application();
+await app.init({ resizeTo: window, antialias: true, autoDensity: true, resolution: Math.min(window.devicePixelRatio || 1, 2), background: PALETTES[0].ground });
+stage.appendChild(app.canvas);
+
+const atlas = buildAtlas();
+const audio = new GameAudio();
+const camera = new Camera(stage);
+
+const stored = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
+const store = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* storage blocked */ } };
+
+let palette = PALETTES.find(p => p.id === stored('fb-palette')) ?? PALETTES[0];
+let state: State = 'menu';
+let levelIndex = 0;
+let timeLeft = 0;
+let total = 0;
+let lastTick = 0;
+let world: World;
+let marker: Graphics | null = null;
+
+ui.innerHTML = `
+  <div class="hud" hidden>
+    <div class="wanted" role="img" aria-label="You are looking for Barry"></div>
+    <div class="clock" role="timer"><div class="bar"></div><div class="time"></div></div>
+    <button data-act="pause" aria-label="Pause"><svg width="18" height="18" fill="currentColor"><rect x="2" y="1" width="5" height="16" rx="1.5"/><rect x="11" y="1" width="5" height="16" rx="1.5"/></svg></button>
+  </div>
+  <div class="zoom" hidden><button data-act="zoomin" aria-label="Zoom in">+</button><button data-act="zoomout" aria-label="Zoom out">−</button></div>
+  <div class="toast" role="status"></div>
+  <div class="screen"><div class="card"></div></div>`;
+const $ = <T extends HTMLElement>(sel: string) => ui.querySelector<T>(sel)!;
+const hud = $('.hud'), zoom = $('.zoom'), clock = $('.clock'), bar = $('.bar'), timeText = $('.time');
+const toast = $('.toast'), screen = $('.screen'), card = $('.card');
+
+function portrait(): HTMLCanvasElement {
+  const barry = new Person(atlas, barryLook(palette), 'barry');
+  barry.animate(0);
+  const canvas = app.renderer.extract.canvas({ target: barry, resolution: 6 }) as HTMLCanvasElement;
+  barry.destroy();
+  return trim(canvas);
+}
+
+/** Atlas cells have empty space around each part, so crop to what is drawn. */
+function trim(source: HTMLCanvasElement): HTMLCanvasElement {
+  const { width: w, height: h } = source;
+  const copy = document.createElement('canvas');
+  copy.width = w; copy.height = h;
+  const c = copy.getContext('2d', { willReadFrequently: true })!;
+  c.drawImage(source, 0, 0);
+  const d = c.getImageData(0, 0, w, h).data;
+  let x0 = w, x1 = 0, y0 = h, y1 = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 8) {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  const out = document.createElement('canvas');
+  out.width = Math.max(1, x1 - x0 + 1); out.height = Math.max(1, y1 - y0 + 1);
+  out.getContext('2d')!.drawImage(copy, -x0, -y0);
+  return out;
+}
+
+function buildWorld() {
+  marker = null;
+  if (world) { app.stage.removeChild(world); world.destroy({ children: true }); }
+  world = new World(atlas, palette, LEVELS[levelIndex], mulberry32((Math.random() * 2 ** 32) >>> 0));
+  world.onFlock = () => { if (state === 'playing') audio.play('birds'); };
+  app.stage.addChild(world);
+  camera.target = world;
+  camera.fit();
+}
+
+function applyPalette() {
+  const root = document.documentElement.style;
+  root.setProperty('--paper', css(palette.paper));
+  root.setProperty('--ink', css(palette.ink));
+  root.setProperty('--accent', css(palette.accent));
+  root.setProperty('--ground', css(palette.ground));
+  document.querySelector('meta[name=theme-color]')!.setAttribute('content', css(palette.ground));
+  app.renderer.background.color = palette.ground;
+  $('.wanted').replaceChildren(portrait());
+}
+
+function setState(next: State) {
+  state = next;
+  camera.enabled = next === 'playing';
+  if (next !== 'playing') camera.release();
+  hud.hidden = zoom.hidden = next !== 'playing';
+  screen.hidden = next === 'playing';
+  screen.className = 'screen' + (next === 'paused' || next === 'briefing' ? ' cover' : next === 'won' || next === 'lost' ? ' low' : '');
+  audio.duck(next === 'paused');
+  if (next !== 'playing') renderCard();
+}
+
+const toggles = () => `<div class="row">
+  <button data-act="music" aria-pressed="${audio.musicOn}">Music ${audio.musicOn ? 'on' : 'off'}</button>
+  <button data-act="sound" aria-pressed="${audio.soundOn}">Sounds ${audio.soundOn ? 'on' : 'off'}</button></div>`;
+
+function renderCard() {
+  const level = LEVELS[levelIndex];
+  const last = levelIndex === LEVELS.length - 1;
+  const best = Number(stored('fb-best'));
+  const html: Record<Exclude<State, 'playing'>, () => string> = {
+    menu: () => `<div data-portrait></div><h1>Find Barry</h1><p>He's in the crowd somewhere. Spot him before time runs out.</p>
+      <button class="primary" data-act="start">Play</button>
+      ${best ? `<p class="small">Best run: ${best.toFixed(1)}s</p>` : ''}
+      <div class="row palettes">${PALETTES.map(p => `<button data-palette="${p.id}" aria-pressed="${p === palette}"><span class="swatch">${[p.ground, p.leaf[0], p.accent, p.barryHat].map(c => `<i style="background:${css(c)}"></i>`).join('')}</span>${p.name}</button>`).join('')}</div>
+      ${toggles()}
+      <p class="small"><a href="https://30products30days.com" target="_blank" rel="noopener">Part of 30 Products 30 Days</a></p>`,
+    briefing: () => `<p class="small">Round ${levelIndex + 1} of ${LEVELS.length}</p><h2>${level.title}</h2><div data-portrait></div>
+      <div class="traits"><span>Yellow bucket hat</span><span>Teal jumper</span><span>Moustache</span></div>
+      <p>${level.hint}</p><p class="small">${level.people} people, ${level.seconds} seconds. A wrong tap costs ${WRONG_TAP_PENALTY} seconds.</p>
+      <button class="primary" data-act="go">Go</button>`,
+    paused: () => `<h2>Paused</h2><p class="small">Round ${levelIndex + 1}, ${Math.ceil(timeLeft)} seconds left</p>
+      <button class="primary" data-act="resume">Resume</button>${toggles()}<button data-act="quit">Quit to menu</button>`,
+    won: () => `<h2>${last ? 'You found every Barry!' : 'Found him!'}</h2>
+      <p>${(level.seconds - timeLeft).toFixed(1)}s this round${last ? `, ${total.toFixed(1)}s in all` : ''}</p>
+      ${last ? '<button class="primary" data-act="quit">Back to menu</button>' : '<button class="primary" data-act="next">Next round</button><button data-act="quit">Quit to menu</button>'}`,
+    lost: () => `<h2>Time's up</h2><p>Barry was right there.</p>
+      <button class="primary" data-act="retry">Try again</button><button data-act="quit">Quit to menu</button>`,
+  };
+  card.innerHTML = html[state as Exclude<State, 'playing'>]();
+  card.querySelector('[data-portrait]')?.replaceChildren(portrait());
+}
+
+let toastTimer = 0;
+function showToast(text: string) {
+  toast.textContent = text;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.classList.remove('show'), 1300);
+}
+
+function brief(index: number) {
+  levelIndex = index;
+  buildWorld();
+  setState('briefing');
+}
+
+function finish(won: boolean) {
+  const level = LEVELS[levelIndex];
+  if (won) {
+    // Wrong-tap penalties count towards the run, because they come off the clock.
+    total += level.seconds - timeLeft;
+    if (levelIndex === LEVELS.length - 1) {
+      const best = Number(stored('fb-best'));
+      if (!best || total < best) store('fb-best', total.toFixed(1));
+    }
+  }
+  audio.play(won ? 'found' : 'lost');
+  toast.classList.remove('show');
+  marker = new Graphics().ellipse(0, 0, 24, 12).stroke({ color: palette.paper, width: 4 });
+  world.addChildAt(marker, 1);
+  camera.flyTo(world.barry.x, world.barry.y + 45, 1.9);
+  setState(won ? 'won' : 'lost');
+}
+
+camera.onTap = (x, y) => {
+  if (state !== 'playing') return;
+  const person = world.personAt(x, y, 14 / camera.scale);
+  if (!person) return;
+  if (person === world.barry) { finish(true); return; }
+  person.shake = 0.45;
+  timeLeft = Math.max(0, timeLeft - WRONG_TAP_PENALTY);
+  audio.play('wrong');
+  showToast(`${person.role === 'fake' ? 'Fake Barry!' : 'Not Barry.'} −${WRONG_TAP_PENALTY}s`);
+  clock.classList.remove('hit');
+  void clock.offsetWidth;
+  clock.classList.add('hit');
+};
+
+function quit() {
+  levelIndex = 0; total = 0;
+  buildWorld();
+  setState('menu');
+}
+
+const actions: Record<string, () => void> = {
+  start: () => { total = 0; brief(0); },
+  go: () => { timeLeft = LEVELS[levelIndex].seconds; lastTick = 0; camera.fit(); setState('playing'); audio.play('go'); },
+  next: () => brief(levelIndex + 1),
+  retry: () => brief(levelIndex),
+  pause: () => setState('paused'),
+  resume: () => setState('playing'),
+  quit,
+  music: () => { audio.toggleMusic(); renderCard(); },
+  sound: () => { audio.toggleSound(); renderCard(); },
+  zoomin: () => camera.zoomBy(1.5),
+  zoomout: () => camera.zoomBy(1 / 1.5),
+};
+
+ui.addEventListener('click', e => {
+  const button = (e.target as Element).closest<HTMLElement>('button');
+  if (!button) return;
+  audio.unlock();
+  const { act, palette: id } = button.dataset;
+  if (id) {
+    palette = PALETTES.find(p => p.id === id)!;
+    store('fb-palette', id);
+    applyPalette();
+    buildWorld();
+    renderCard();
+  } else if (act) actions[act]();
+  if (act !== 'go') audio.play('click');
+});
+
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' && e.key !== 'p') return;
+  if (state === 'playing') actions.pause(); else if (state === 'paused') actions.resume();
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (state === 'playing') setState('paused');
+    audio.suspend();
+  } else audio.resume();
+});
+// iOS Safari would otherwise zoom the page as well as the scene.
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+app.ticker.add(({ deltaMS }) => {
+  const dt = Math.min(deltaMS, 100) / 1000;
+  camera.resize(app.screen.width, app.screen.height);
+  const frozen = state === 'paused' || state === 'briefing' || state === 'won' || state === 'lost';
+  if (!frozen) world.update(dt);
+  if (state === 'playing') {
+    timeLeft -= dt;
+    const seconds = Math.ceil(timeLeft);
+    if (seconds <= 10 && seconds !== lastTick && seconds > 0) { lastTick = seconds; audio.play('tick'); }
+    if (timeLeft <= 0) { timeLeft = 0; finish(false); }
+    timeText.textContent = String(Math.max(0, seconds));
+    bar.style.transform = `scaleX(${timeLeft / LEVELS[levelIndex].seconds})`;
+    clock.classList.toggle('low', seconds <= 10);
+  }
+  if (marker) {
+    marker.position.copyFrom(world.barry.position);
+    marker.scale.set(1 + 0.15 * Math.sin(performance.now() / 160));
+  }
+  camera.update(dt);
+});
+
+applyPalette();
+buildWorld();
+setState('menu');
+
+if (import.meta.env.DEV) Object.assign(window, { fb: { get world() { return world; }, camera, get state() { return state; }, get timeLeft() { return timeLeft; }, set timeLeft(v: number) { timeLeft = v; }, brief, app } });

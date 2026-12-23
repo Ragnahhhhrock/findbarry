@@ -1,0 +1,163 @@
+/**
+ * All sound is synthesised in the browser, so there are no audio files to
+ * download or license. The lo-fi track is generated live and never loops exactly.
+ */
+const TEMPO = 74;
+const STEP = 60 / TEMPO / 4;
+const SWING = STEP * 0.3;
+
+// Dm9, G13, Cmaj9, Am9, then Fmaj9, Em7, Dm9, G7sus4 as MIDI notes, bass first.
+const CHORDS = [
+  [38, 53, 57, 60, 64], [43, 53, 57, 59, 64], [36, 52, 55, 59, 62], [45, 52, 55, 60, 59],
+  [41, 52, 55, 57, 60], [40, 50, 55, 59, 62], [38, 53, 57, 60, 64], [43, 53, 55, 60, 62],
+];
+const MELODY = [72, 74, 76, 79, 81, 84];
+const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
+
+const load = (key: string) => { try { return localStorage.getItem(key) !== 'off'; } catch { return true; } };
+const save = (key: string, on: boolean) => { try { localStorage.setItem(key, on ? 'on' : 'off'); } catch { /* storage blocked */ } };
+
+export class GameAudio {
+  musicOn = load('fb-music');
+  soundOn = load('fb-sound');
+  private ctx: AudioContext | null = null;
+  private music!: GainNode;
+  private tone!: BiquadFilterNode;
+  private sfx!: GainNode;
+  private noise!: AudioBuffer;
+  private step = 0;
+  private nextTime = 0;
+  private ducked = false;
+
+  /** Browsers only allow sound after a tap, so call this from a tap handler. */
+  unlock() {
+    if (!this.ctx) this.build();
+    if (this.ctx!.state !== 'running') void this.ctx!.resume();
+  }
+
+  suspend() { void this.ctx?.suspend(); }
+  resume() { void this.ctx?.resume(); }
+
+  toggleMusic() { this.musicOn = !this.musicOn; save('fb-music', this.musicOn); this.applyMusic(); }
+  toggleSound() { this.soundOn = !this.soundOn; save('fb-sound', this.soundOn); }
+
+  duck(on: boolean) { this.ducked = on; this.applyMusic(); }
+
+  private applyMusic() {
+    if (!this.ctx) return;
+    this.music.gain.setTargetAtTime(this.musicOn ? (this.ducked ? 0.22 : 0.55) : 0, this.ctx.currentTime, 0.12);
+  }
+
+  private build() {
+    const ctx = this.ctx = new AudioContext();
+    const out = ctx.createDynamicsCompressor();
+    out.connect(ctx.destination);
+    this.music = ctx.createGain();
+    this.music.gain.value = 0;
+    this.music.connect(out);
+    this.tone = ctx.createBiquadFilter();
+    this.tone.type = 'lowpass';
+    this.tone.frequency.value = 2600;
+    this.tone.connect(this.music);
+    this.sfx = ctx.createGain();
+    this.sfx.gain.value = 0.5;
+    this.sfx.connect(out);
+
+    this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const n = this.noise.getChannelData(0);
+    for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+
+    // Vinyl: faint hiss with sparse clicks.
+    const vinyl = ctx.createBuffer(1, ctx.sampleRate * 5, ctx.sampleRate);
+    const v = vinyl.getChannelData(0);
+    for (let i = 0; i < v.length; i++) v[i] = (Math.random() * 2 - 1) * 0.012 + (Math.random() < 0.00012 ? (Math.random() * 2 - 1) * 0.5 : 0);
+    const src = ctx.createBufferSource();
+    src.buffer = vinyl; src.loop = true;
+    const vg = ctx.createGain(); vg.gain.value = 0.35;
+    src.connect(vg).connect(this.tone);
+    src.start();
+
+    this.nextTime = ctx.currentTime + 0.1;
+    this.applyMusic();
+    setInterval(() => this.schedule(), 60);
+  }
+
+  private schedule() {
+    const ctx = this.ctx!;
+    if (ctx.state !== 'running') return;
+    if (this.nextTime < ctx.currentTime) this.nextTime = ctx.currentTime + 0.05;
+    while (this.nextTime < ctx.currentTime + 0.25) {
+      if (this.musicOn) this.playStep(this.step, this.nextTime + (this.step % 2 ? SWING : 0));
+      this.step = (this.step + 1) % (16 * CHORDS.length);
+      this.nextTime += STEP;
+    }
+  }
+
+  private playStep(step: number, t: number) {
+    const s = step % 16;
+    const bar = Math.floor(step / 16);
+    const chord = CHORDS[bar];
+    if (s === 0 || (s === 10 && Math.random() < 0.6)) {
+      chord.slice(1).forEach((m, i) => this.keys(m, t + i * 0.018, s === 0 ? 2.6 : 1.1, s === 0 ? 0.085 : 0.05));
+    }
+    if (s === 0 || s === 7 || (s === 11 && bar % 2)) this.voice('triangle', hz(chord[0]), t, s === 0 ? 0.75 : 0.35, 0.26);
+    if (s === 0 || s === 9 || (s === 6 && bar % 4 === 3)) this.kick(t);
+    if (s === 4 || s === 12) this.hit(t, 1700, 0.13, 0.2);
+    if (s % 2 === 0) this.hit(t, 7000, 0.035, s % 4 === 2 ? 0.1 : 0.06);
+    if (bar % 4 !== 0 && s % 2 === 0 && Math.random() < 0.16) this.keys(MELODY[Math.floor(Math.random() * MELODY.length)], t, 0.9, 0.055);
+  }
+
+  private voice(type: OscillatorType, freq: number, t: number, len: number, vol: number, out: AudioNode = this.tone) {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + len);
+    o.connect(g).connect(out);
+    o.start(t); o.stop(t + len + 0.02);
+    return o;
+  }
+
+  /** Soft electric piano, slightly out of tune like worn tape. */
+  private keys(midi: number, t: number, len: number, vol: number) {
+    const drift = Math.sin(t * 0.9) * 7 + (Math.random() - 0.5) * 5;
+    this.voice('sine', hz(midi), t, len, vol).detune.value = drift;
+    this.voice('triangle', hz(midi), t, len * 0.7, vol * 0.4).detune.value = drift + 5;
+    this.voice('sine', hz(midi + 24), t, 0.22, vol * 0.18).detune.value = drift;
+  }
+
+  private kick(t: number) {
+    const o = this.voice('sine', 110, t, 0.26, 0.5);
+    o.frequency.setValueAtTime(110, t);
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+  }
+
+  private hit(t: number, freq: number, len: number, vol: number, out: AudioNode = this.tone) {
+    const ctx = this.ctx!;
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = this.noise;
+    f.type = freq > 5000 ? 'highpass' : 'bandpass';
+    f.frequency.value = freq > 5000 ? 2200 : freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + len);
+    s.connect(f).connect(g).connect(out);
+    s.start(t, Math.random() * 0.7, len + 0.05);
+  }
+
+  play(name: 'click' | 'wrong' | 'found' | 'lost' | 'tick' | 'go' | 'birds') {
+    if (!this.ctx || !this.soundOn) return;
+    const t = this.ctx.currentTime + 0.005, out = this.sfx;
+    const notes = (list: number[], gap: number, len: number, type: OscillatorType = 'triangle') =>
+      list.forEach((m, i) => this.voice(type, hz(m), t + i * gap, len, 0.4, out));
+    switch (name) {
+      case 'click': notes([79], 0, 0.08); break;
+      case 'go': notes([67, 74], 0.09, 0.2); break;
+      case 'tick': notes([88], 0, 0.05, 'sine'); break;
+      case 'wrong': notes([50, 45], 0.1, 0.22); break;
+      case 'found': notes([72, 76, 79, 84, 88], 0.085, 0.42); break;
+      case 'lost': notes([64, 60, 57, 52], 0.17, 0.4); break;
+      case 'birds': for (let i = 0; i < 12; i++) this.hit(t + i * 0.09, 1200 + Math.random() * 900, 0.07, 0.3, out); break;
+    }
+  }
+}
