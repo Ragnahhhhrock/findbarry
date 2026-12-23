@@ -133,6 +133,10 @@ export class Person extends Container {
   speed = 22;
   boost = 0;
   shake = 0;
+  /** Seconds spent getting nowhere. */
+  stuck = 0;
+  /** Which side of a hazard this person is running to. */
+  flee = 0;
   /** Seconds of jumping for joy left. */
   cheer = 0;
   /** Height above the ground. */

@@ -2,7 +2,7 @@ import { Graphics } from 'pixi.js';
 import { PICNIC, shade } from '../palettes';
 import { Person, randomLook } from '../person';
 import { pick, range } from '../rng';
-import { block, Burst, column, corner, Kit, leftPanel, onTile, type SceneDef, throwConfetti, tile } from './kit';
+import { block, Burst, column, corner, Kit, leftPanel, onTile, type SceneDef, spread, throwConfetti, tile } from './kit';
 
 const PITCH = { x: 500, y: 930, a: 262, b: 186 };
 
@@ -92,6 +92,7 @@ export const stadium: SceneDef = {
           person.zIndex = person.y;
           person.animate(dt);
         }
+        spread(players.map(q => q.person));
         confetti.update(dt);
       },
       event(host) {

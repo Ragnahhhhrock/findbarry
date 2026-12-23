@@ -1,7 +1,7 @@
 import { Graphics } from 'pixi.js';
 import { PICNIC, shade } from '../palettes';
 import { pick, range } from '../rng';
-import { clearLane, corner, hats, Kit, lane, Parade, type SceneDef, tile } from './kit';
+import { corner, hats, Kit, lane, Parade, type SceneDef, tile } from './kit';
 import { mammoth } from './creatures';
 
 const RUN = { x: 500, y: 1010 };
@@ -51,7 +51,7 @@ export const stoneage: SceneDef = {
       for (const [cx, cy] of [[-26, -18], [17, -26], [27, -4]]) q.ellipse(cx * s, cy * s, 6 * s, 4 * s).fill(shade(hide, 0.68));
       q.moveTo(-30 * s, 8 * s).quadraticCurveTo(-44 * s, -30 * s, -16 * s, -44 * s).stroke({ color: p.paper, width: 4.4 * s, cap: 'round' });
     });
-    for (const [x, y] of [[250, 610], [420, 520], [700, 660], [150, 830], [860, 830], [300, 1360], [620, 1330], [820, 1290], [180, 1560], [700, 1610]]) hut(x, y, range(rng, 0.9, 1.15));
+    for (const [x, y] of [[250, 610], [420, 520], [700, 660], [120, 690], [860, 830], [300, 1360], [620, 1330], [820, 1290], [180, 1560], [700, 1610]]) hut(x, y, range(rng, 0.9, 1.15));
     for (const [x, y] of [[500, 720], [480, 1460], [330, 370]]) kit.campfire(x, y);
 
     const bones = (x: number, y: number) => kit.prop(x, y, 20, 40, q => { for (let i = 0; i < 4; i++) q.moveTo(-18 + i * 11, 4 - i).quadraticCurveTo(-30 + i * 11, -34 + i * 3, -8 + i * 11, -38 + i * 4).stroke({ color: p.paper, width: 4, cap: 'round' }); });
@@ -66,9 +66,10 @@ export const stoneage: SceneDef = {
     const herd = new Parade(corner(RUN.x, RUN.y, -1000, 0), corner(RUN.x, RUN.y, 1000, 0), 210, 6);
     for (let i = 0; i < 6; i++) { const q = mammoth(); q.scale.set(i % 3 === 2 ? 0.7 : 1.05); kit.props.push(herd.add(q, i * 120, i % 2 ? 22 : -22)); }
     return kit.scene({
+      hazards: () => herd.hazards(74),
       blocked: (_x, y) => y < 262,
       update(dt) { herd.update(dt); },
-      event(host) { herd.start(); clearLane(host, RUN.x, RUN.y, 'u', 100); },
+      event() { herd.start(); },
     });
   },
 };

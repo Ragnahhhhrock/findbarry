@@ -1,11 +1,12 @@
 import { Container, Graphics } from 'pixi.js';
 import type { Atlas } from './atlas';
+import { type Body, Crowd, GAP, type Hazard, inHazard } from './crowd';
 import { Dog } from './dog';
 import type { Distraction, Level } from './levels';
 import { type Palette, shade } from './palettes';
 import { bandLook, barryLook, disguisedLook, fakeLook, type Look, lookalikeLook, Person, randomLook, type Role, type Swap } from './person';
 import { pick, range, type Rng } from './rng';
-import { type Host, onTile, type Scene, type SceneDef, WORLD } from './scenes/kit';
+import { type Host, type Obstacle, onTile, type Scene, type SceneDef, WORLD } from './scenes/kit';
 
 const MARGIN = { x: 34, top: 80, bottom: 26 };
 
@@ -27,6 +28,9 @@ export class World extends Container implements Host {
   private flock: { g: Graphics; phase: number }[] = [];
   private balloons: { g: Graphics; speed: number; sway: number }[] = [];
   private dogs: Dog[] = [];
+  private crowd = new Crowd<Body>((x, y) => this.inBounds(x, y) && !this.blocked(x, y));
+  private hazards: Hazard[] = [];
+  private squares = new Map<number, Obstacle[]>();
   private distractTimer: number;
   private distractCount = 0;
 
@@ -42,6 +46,7 @@ export class World extends Container implements Host {
     for (const p of this.scene.props) this.sorted.addChild(p);
 
     const spawn = (look: Look, role: Role) => {
+      this.crowd.index(this.people);
       const spot = this.freeSpot(role === 'barry');
       const person = this.join(this.dressed(look, role), role, spot.x, spot.y);
       person.face(rng() < 0.5 ? 1 : -1, role !== 'barry' && rng() < 0.35);
@@ -95,7 +100,22 @@ export class World extends Container implements Host {
 
   private blocked(x: number, y: number) {
     if (this.scene.blocked?.(x, y)) return true;
-    return this.scene.obstacles.some(o => o.a ? onTile(x, y, o.x, o.y, o.a + 9, o.b! + 9) : Math.hypot(o.x - x, (o.y - y) * 2) < o.r);
+    return this.obstaclesNear(x, y).some(o => o.a ? onTile(x, y, o.x, o.y, o.a + 9, o.b! + 9) : Math.hypot(o.x - x, (o.y - y) * 2) < o.r);
+  }
+
+  /** Everyone asks about the ground on every frame, so the obstacles are sorted into squares. */
+  private obstaclesNear(x: number, y: number) {
+    const col = Math.floor(x / 64), row = Math.floor(y / 64), key = row * 1000 + col;
+    let list = this.squares.get(key);
+    if (!list) {
+      const cx = col * 64 + 32, cy = row * 64 + 32;
+      list = this.scene.obstacles.filter(o => {
+        const reach = o.a ? o.a + o.b! + 18 : o.r;
+        return Math.abs(o.x - cx) < reach + 33 && Math.abs(o.y - cy) < reach + 33;
+      });
+      this.squares.set(key, list);
+    }
+    return list;
   }
 
   /** True when a prop in front would cover someone standing here. */
@@ -115,7 +135,7 @@ export class World extends Container implements Host {
   private freeSpot(mustBeVisible: boolean) {
     for (let i = 0; i < 400; i++) {
       const { x, y } = this.scene.spot?.(this.rng) ?? { x: range(this.rng, MARGIN.x, WORLD.w - MARGIN.x), y: range(this.rng, MARGIN.top, WORLD.h - MARGIN.bottom) };
-      if (!this.blocked(x, y) && this.inBounds(x, y) && !(mustBeVisible && (this.hidden(x, y) || this.nearBarry(x, y)))) return { x, y };
+      if (!this.blocked(x, y) && this.inBounds(x, y) && this.crowd.free(x, y, i < 200 ? GAP + 8 : GAP) && !(mustBeVisible && (this.hidden(x, y) || this.nearBarry(x, y)))) return { x, y };
     }
     return { x: 500, y: 1010 };
   }
@@ -136,6 +156,7 @@ export class World extends Container implements Host {
       const x = from.x + sx * dist, y = from.y + sy * dist / 2;
       if (!this.inBounds(x, y)) continue;
       if (mustBeVisible && this.hidden(x, y)) continue;
+      if (this.closed(x, y) || !this.crowd.free(x, y)) continue;
       if (this.clear(from, sx, sy, dist)) return { x, y, sx, sy };
     }
     return null;
@@ -150,35 +171,88 @@ export class World extends Container implements Host {
   }
 
   update(dt: number) {
+    this.hazards = this.scene.hazards?.() ?? [];
+    for (const march of new Set(this.people.map(p => p.march))) if (march) this.hazards.push(this.bandHazard(march));
+    this.crowd.index(this.people, this.dogs);
     for (const p of this.people) {
       if (p.boost > 0) p.boost -= dt;
       if (p.march) {
         p.x += p.march.x * dt; p.y += p.march.y * dt;
-      } else if (this.found.has(p)) {
-        // A found Barry stays where he was spotted.
-      } else if (p.wait > 0) {
-        p.wait -= dt;
-        if (p.wait <= 0) this.chooseTarget(p);
-      } else {
-        const dx = p.tx - p.x, dy = p.ty - p.y;
-        const left = Math.abs(dx);
-        const step = p.speed * (p.boost > 0 ? 3.4 : 1) * dt;
-        if (left <= step) {
-          p.position.set(p.tx, p.ty);
-          p.setWalking(false);
-          p.wait = p.boost > 0 ? 0.01 : range(this.rng, 0.6, 5);
-          if (p.boost <= 0 && this.rng() < (p.role === 'barry' ? 0.8 : 0.4)) p.face(this.rng() < 0.5 ? 1 : -1, false);
-        } else {
-          p.x += Math.sign(dx) * step;
-          p.y += dy / left * step;
-        }
-      }
+      } else if (!this.makeWay(p, dt) && !this.found.has(p)) this.stroll(p, dt);
+    }
+    for (const dog of this.dogs) dog.update(dt, () => this.clearWalk(dog, 380), (dx, dy, step) => this.crowd.walk(dog, dx, dy, step));
+    this.crowd.index(this.people, this.dogs);
+    this.crowd.separate(150 * dt, b => b instanceof Person && (b.march !== null || this.found.has(b)));
+    for (const p of this.people) {
       p.zIndex = p.y;
       p.animate(dt);
     }
+    for (const [barry, ring] of this.found) ring.position.copyFrom(barry.position);
     this.scene.update?.(dt, this);
-    for (const dog of this.dogs) dog.update(dt, () => this.clearWalk(dog, 380));
     this.updateDistractions(dt);
+  }
+
+  private closed(x: number, y: number) { return this.hazards.some(h => inHazard(h, x, y) !== null); }
+
+  /** Runs off to the side when something big is coming. True while running. */
+  private makeWay(p: Person, dt: number) {
+    for (const h of this.hazards) {
+      const side = inHazard(h, p.x, p.y);
+      if (side === null) continue;
+      if (!p.flee) {
+        // The nearer side, unless a wall or a stall is in the way.
+        const near = side < 0 ? -1 : 1;
+        const openTo = (s: number) => {
+          for (let d = 12; d <= h.half + 8 - side * s; d += 12) if (this.blocked(p.x - h.dy * s * d, p.y + h.dx * s * d / 2)) return false;
+          return true;
+        };
+        p.flee = !openTo(near) && openTo(-near) ? -near : near;
+      }
+      const dx = -h.dy * p.flee, dy = h.dx * p.flee;
+      p.setWalking(true);
+      if (Math.abs(dx) > 0.1) p.face(Math.sign(dx), dy < 0);
+      if (this.crowd.walk(p, dx, dy, Math.max(150, p.speed * 5) * dt, 7) <= 0) this.crowd.walk(p, h.dx, h.dy, 120 * dt, 7);
+      p.boost = Math.max(p.boost, 0.1);
+      return true;
+    }
+    if (p.flee) { p.flee = 0; p.setWalking(false); p.wait = range(this.rng, 0.3, 1.5); p.stuck = 0; }
+    return false;
+  }
+
+  private stroll(p: Person, dt: number) {
+    if (p.wait > 0) {
+      p.wait -= dt;
+      if (p.wait <= 0) this.chooseTarget(p);
+      return;
+    }
+    const dx = p.tx - p.x, dy = (p.ty - p.y) * 2, left = Math.hypot(dx, dy);
+    // Walking speeds are measured across the screen, and the ground is a diagonal longer.
+    const step = p.speed * (p.boost > 0 ? 3.4 : 1) * Math.SQRT2 * dt;
+    if (left <= step) {
+      this.rest(p, p.boost > 0 ? 0.01 : range(this.rng, 0.6, 5));
+      if (p.boost <= 0 && this.rng() < (p.role === 'barry' ? 0.8 : 0.4)) p.face(this.rng() < 0.5 ? 1 : -1, false);
+      return;
+    }
+    // Wait for something big to pass rather than step out in front of it.
+    if (this.closed(p.x + dx / left * (step + 6), p.y + dy / left * (step + 6) / 2)) { this.rest(p, range(this.rng, 0.5, 1.4)); return; }
+    const got = this.crowd.walk(p, dx / left, dy / left, step);
+    p.stuck = got < step * 0.35 ? p.stuck + dt : Math.max(0, p.stuck - dt);
+    if (p.stuck > (p.boost > 0 ? 0.3 : 0.7) || (p.stuck > 0.15 && left < GAP)) this.rest(p, range(this.rng, 0.1, 0.8));
+  }
+
+  private rest(p: Person, seconds: number) {
+    p.stuck = 0;
+    p.wait = seconds;
+    p.setWalking(false);
+  }
+
+  /** The ground that the marching band is about to cover. */
+  private bandHazard(march: { x: number; y: number }): Hazard {
+    const band = this.people.filter(p => p.march === march);
+    const { x, y } = band[0], len = Math.hypot(march.x, march.y * 2), dx = march.x / len, dy = march.y * 2 / len;
+    const along = band.map(p => (p.x - x) * dx + (p.y - y) * 2 * dy);
+    const mid = band.reduce((sum, p) => sum + (p.y - y) * 2 * dx - (p.x - x) * dy, 0) / band.length;
+    return { x: x - dy * mid, y: y + dx * mid / 2, dx, dy, from: Math.min(...along) - 24, to: Math.max(...along) + 260, half: 46 };
   }
 
   private updateDistractions(dt: number) {
@@ -257,11 +331,12 @@ export class World extends Container implements Host {
     if (this.rng() < 0.5) [from, to] = [to, from];
     const length = Math.abs(to[0] - from[0]);
     const dir = { x: (to[0] - from[0]) / length, y: (to[1] - from[1]) / length };
+    const march = { x: dir.x * 92, y: dir.y * 92 };
     for (let i = 0; i < 18; i++) {
       const p = new Person(this.atlas, bandLook(this.rng, this.palette), 'band');
       const back = Math.floor(i / 2) * 30, side = i % 2 ? 11 : -11;
       p.position.set(from[0] - dir.x * back + side, from[1] - dir.y * back - side * dir.y * dir.x);
-      p.march = { x: dir.x * 92, y: dir.y * 92 };
+      p.march = march;
       p.face(dir.x, dir.y < 0);
       p.setWalking(true);
       this.people.push(p);

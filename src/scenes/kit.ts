@@ -1,6 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
 import type { Atlas } from '../atlas';
 import type { Sound } from '../audio';
+import type { Hazard } from '../crowd';
 import { type Palette, shade } from '../palettes';
 import { type Look, Person, type Role } from '../person';
 import { mulberry32, range, type Rng } from '../rng';
@@ -42,6 +43,8 @@ export interface Scene {
   /** Suggests where someone might stand, for crowds that gather in one place. */
   spot?: (rng: Rng) => { x: number; y: number };
   update?: (dt: number, host: Host) => void;
+  /** Ground that something big is about to cross. People there run aside. */
+  hazards?: () => Hazard[];
   /** Runs the scene's own distraction. */
   event?: (host: Host) => void;
 }
@@ -366,6 +369,14 @@ export class Parade {
 
   start() { this.travelled = 0; }
 
+  /** The ground it covers now and in the next two seconds, `half` to each side. */
+  hazards(half: number): Hazard[] {
+    if (!this.running) return [];
+    const dir = Math.sign(this.to[0] - this.from[0]), rise = Math.sign(this.to[1] - this.from[1]);
+    const back = Math.max(0, ...this.marchers.map(m => m.back)), long = Math.SQRT2;
+    return [{ x: this.from[0], y: this.from[1], dx: dir / long, dy: rise / long, from: (this.travelled - back) * long - 70, to: (this.travelled + this.speed * 2) * long + 70, half }];
+  }
+
   update(dt: number) {
     if (!this.running && this.travelled !== Infinity) { this.travelled = Infinity; for (const m of this.marchers) m.q.visible = false; }
     if (!this.running) return;
@@ -400,15 +411,6 @@ export function scare(host: Host, x: number, y: number, reach: number, run = 90)
   for (const person of host.people) if (Math.hypot(person.x - x, (person.y - y) * 2) < reach) host.dash(person, person.x < x ? -1 : 1, person.y < y ? -1 : 1, run);
 }
 
-/** People in a lane jump out of the way of whatever comes down it. */
-export function clearLane(host: Host, x: number, y: number, axis: 'u' | 'v', half: number) {
-  const k = axis === 'u' ? 1 : -1;
-  for (const person of host.people) {
-    const off = person.y - y - k * (person.x - x) / 2, side = off < 0 ? -1 : 1;
-    if (Math.abs(off) < half) host.dash(person, -k * side, side, half - Math.abs(off) + 24);
-  }
-}
-
 /** Someone who belongs to the scene and is never one of the crowd. */
 export function actor(host: Host, look: Look, x = -999, y = -999) {
   const person = new Person(host.atlas, look, 'crowd');
@@ -433,4 +435,13 @@ export function bulbs(q: Graphics, x1: number, y1: number, x2: number, y2: numbe
   for (let i = 1; i <= n; i++) q.lineTo(...at(i / n));
   q.stroke({ color: ink, width: 1.4 });
   for (let i = 1; i < n; i++) q.circle(at(i / n)[0], at(i / n)[1] + 3, 3.6).fill(colors[i % colors.length]);
+}
+
+/** Keeps a small group of actors from standing inside each other. */
+export function spread(people: Person[], gap = 26) {
+  people.forEach((a, i) => people.slice(i + 1).forEach(b => {
+    const dx = b.x - a.x, dy = (b.y - a.y) * 2, d = Math.hypot(dx, dy) || 1, push = (gap - d) / 2;
+    if (push <= 0) return;
+    a.x -= dx / d * push; a.y -= dy / d * push / 2; b.x += dx / d * push; b.y += dy / d * push / 2;
+  }));
 }

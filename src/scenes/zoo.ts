@@ -42,7 +42,7 @@ export const zoo: SceneDef = {
       q.poly([ax, ay - 112, bx, by - 112, bx, by - 76, ax, ay - 76]).fill(p.leaf[2]);
       for (let i = 0; i < 7; i++) q.circle(...corner(0, -94, -48 + i * 16, 0), 5).fill(i % 2 ? p.paper : p.accent);
     }, { a: 80, b: 10 });
-    kit.stall(330, 960, p.accent, p.clothes[3]); kit.stall(670, 890, p.clothes[2], p.accent);
+    kit.stall(300, 850, p.accent, p.clothes[3]); kit.stall(670, 890, p.clothes[2], p.accent);
     for (const [x, y] of [[90, 860], [900, 900], [380, 1080], [640, 1010], [330, 330], [700, 1480], [160, 1530]]) kit.bench(x, y);
     const sign = (x: number, y: number) => kit.prop(x, y, 6, 50, q => { q.rect(-2, -46, 4, 46).fill(p.wood); for (const [h, d] of [[44, 1], [31, -1]]) q.poly([-14 * d, -h, 10 * d, -h, 18 * d, -h + 5, 10 * d, -h + 10, -14 * d, -h + 10]).fill(h > 40 ? p.accent : p.leaf[2]); });
     for (const [x, y] of [[420, 870], [590, 960], [80, 420], [880, 1390]]) sign(x, y);
@@ -56,6 +56,7 @@ export const zoo: SceneDef = {
     for (let i = 0; i < 14; i++) kit.props.push(escape.add(penguin(), i * 24 + range(rng, 0, 8), i % 2 ? 12 : -12));
     let time = 0;
     return kit.scene({
+      hazards: () => escape.hazards(42),
       update(dt) {
         time += dt;
         escape.update(dt);

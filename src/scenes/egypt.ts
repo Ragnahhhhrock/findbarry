@@ -2,7 +2,7 @@ import { Graphics } from 'pixi.js';
 import { PICNIC, shade } from '../palettes';
 import { type Person, randomLook } from '../person';
 import { pick, range } from '../rng';
-import { actor, block, clearLane, corner, hats, Kit, lane, leftPanel, Parade, pyramid, rightPanel, type SceneDef, tile } from './kit';
+import { actor, block, corner, hats, Kit, lane, leftPanel, Parade, pyramid, rightPanel, type SceneDef, tile } from './kit';
 import { grazer } from './creatures';
 
 const RAMP = { x: 500, y: 1090 };
@@ -78,6 +78,7 @@ export const egypt: SceneDef = {
       kit.props.push(haul.add(q, 210 + i * 380));
     }
     return kit.scene({
+      hazards: () => haul.hazards(64),
       update(dt, host) {
         if (!pullers.length) for (let i = 0; i < 24; i++) {
           const puller = actor(host, { ...randomLook(rng, p), hat: 'none', hair: 'short', top: p.paper, dress: true, sash: true, beard: false, glasses: false, bag: null, balloon: null });
@@ -87,7 +88,7 @@ export const egypt: SceneDef = {
         haul.update(dt);
         if (haul.running) for (const puller of pullers) puller.animate(dt);
       },
-      event(host) { haul.start(); clearLane(host, RAMP.x, RAMP.y, 'u', 78); },
+      event() { haul.start(); },
     });
   },
 };

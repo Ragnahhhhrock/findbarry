@@ -1,7 +1,7 @@
 import { Graphics } from 'pixi.js';
 import { PICNIC, shade } from '../palettes';
 import { pick, range } from '../rng';
-import { block, clearLane, column, corner, hats, Kit, lane, Parade, rightPanel, type SceneDef, tile } from './kit';
+import { block, column, corner, hats, Kit, lane, Parade, rightPanel, type SceneDef, tile } from './kit';
 import { grazer } from './creatures';
 
 const STREET = { x: 500, y: 960 };
@@ -80,10 +80,11 @@ export const west: SceneDef = {
     for (let i = 0; i < 16; i++) kit.props.push(herd.add(grazer([0x8a5238, 0xf0e4d2, 0x6b4636][i % 3], { horns: p.paper, patches: i % 3 === 1 ? 0x8a5238 : undefined }), i * 48 + range(rng, 0, 20), i % 2 ? 24 : -24));
     let time = 0;
     return kit.scene({
+      hazards: () => herd.hazards(66),
       // The covered walk in front of the shops is part of the street, but nobody goes between the shops.
       blocked: (x, y) => { const u = (x - S.x) / 2 + y - S.y; return u < -128 && u > -275; },
       update(dt) { time += dt; herd.update(dt); for (const s of sails) s.rotation = time * 1.3; },
-      event(host) { herd.start(); clearLane(host, S.x, S.y, 'v', 86); },
+      event() { herd.start(); },
     });
   },
 };

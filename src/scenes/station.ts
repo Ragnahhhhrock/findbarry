@@ -1,4 +1,5 @@
 import { Container, Graphics } from 'pixi.js';
+import type { Hazard } from '../crowd';
 import { PICNIC, shade } from '../palettes';
 import { randomLook } from '../person';
 import { pick, range, type Rng } from '../rng';
@@ -119,6 +120,8 @@ export const station: SceneDef = {
     return kit.scene({
       blocked: (x, y) => TRACKS.some(c => Math.abs(y - line(x, c)) < HALF + 14) || y < line(x, WALL) + 48,
       update(dt, host) { for (const t of trains) t.update(dt, host); },
+      // People step back from the edge while a train is moving.
+      hazards: () => trains.flatMap(t => t.hazards()),
       event() { trains[turn++ % trains.length].arrive(); },
     });
   },
@@ -152,6 +155,12 @@ class Train {
       }
       u += 14;
     }
+  }
+
+  hazards(): Hazard[] {
+    if (this.time > ARRIVE + WAIT + LEAVE * 0.7 || (this.time > ARRIVE && this.time < ARRIVE + WAIT - 1)) return [];
+    const d = Math.SQRT1_2;
+    return [{ x: 500, y: this.c, dx: d, dy: d, from: -3000, to: 3000, half: HALF * Math.SQRT2 + 48 }];
   }
 
   arrive() { this.time = 0; this.opened = false; }

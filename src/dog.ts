@@ -7,6 +7,7 @@ interface Walk { x: number; y: number; sx: number; sy: number }
 export class Dog extends Container {
   private goal: Walk | null = null;
   private wait = 1;
+  private stuck = 0;
   private phase = 0;
   private legs: Graphics[] = [];
   private bodyParts = new Container();
@@ -31,7 +32,7 @@ export class Dog extends Container {
     this.addChild(this.bodyParts);
   }
 
-  update(dt: number, nextWalk: () => Walk | null) {
+  update(dt: number, nextWalk: () => Walk | null, walk: (dx: number, dy: number, step: number) => number) {
     this.zIndex = this.y;
     if (!this.goal) {
       this.wait -= dt;
@@ -40,18 +41,16 @@ export class Dog extends Container {
       if (!this.goal) { this.wait = 0.4; return; }
       this.scale.x = this.goal.sx;
     }
-    const dx = this.goal.x - this.x, dy = this.goal.y - this.y;
-    const step = 125 * dt;
+    const dx = this.goal.x - this.x, dy = (this.goal.y - this.y) * 2, left = Math.hypot(dx, dy);
+    const step = 175 * dt;
     this.phase += dt * 20;
     this.legs.forEach((leg, i) => { leg.y = -Math.max(0, Math.sin(this.phase + i * 1.6)) * 3; });
     this.bodyParts.y = -Math.abs(Math.sin(this.phase / 2)) * 2;
-    if (Math.abs(dx) <= step) {
-      this.position.set(this.goal.x, this.goal.y);
+    this.stuck = left > step && walk(dx / left, dy / left, step) < step * 0.3 ? this.stuck + dt : 0;
+    if (left <= step || this.stuck > 0.3) {
+      this.stuck = 0;
       this.goal = null;
       this.wait = Math.random() < 0.6 ? 0.05 : 1.6;
-      return;
     }
-    this.x += Math.sign(dx) * step;
-    this.y += (dy / Math.abs(dx)) * step;
   }
 }
