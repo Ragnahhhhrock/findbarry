@@ -295,9 +295,9 @@ export class World extends Container implements Host {
     let best: Person | null = null, bestScore = Infinity;
     for (const p of this.people) {
       const dx = Math.max(0, Math.abs(p.x - x) - 9);
-      const dy = Math.max(0, Math.abs(p.y - 23 - y) - 23);
+      const dy = Math.max(0, Math.abs(p.y - p.lift - 23 - y) - 23);
       if (Math.hypot(dx, dy) > slack) continue;
-      const score = Math.hypot(p.x - x, (p.y - 23 - y) * 0.6);
+      const score = Math.hypot(p.x - x, (p.y - p.lift - 23 - y) * 0.6);
       if (score < bestScore) { best = p; bestScore = score; }
     }
     return best;

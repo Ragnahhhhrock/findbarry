@@ -2,7 +2,7 @@ import { Container, Graphics } from 'pixi.js';
 import type { Atlas } from '../atlas';
 import type { Sound } from '../audio';
 import { type Palette, shade } from '../palettes';
-import type { Look, Person, Role } from '../person';
+import { type Look, Person, type Role } from '../person';
 import { mulberry32, range, type Rng } from '../rng';
 
 export const WORLD = { w: 1000, h: 1800 };
@@ -263,6 +263,43 @@ export class Kit {
     return q;
   }
 
+  palm(x: number, y: number, s = 1) {
+    return this.prop(x, y, 12 * s, 96 * s, q => {
+      for (let i = 0; i < 6; i++) q.rect((-4 + i * 1.6) * s, (-14 - i * 13) * s, (8 - i * 0.6) * s, 14 * s).fill(shade(this.p.wood, i % 2 ? 1 : 0.9));
+      const [tx, ty] = [7 * s, -82 * s];
+      for (const [dx, dy, tone] of [[-40, -6, 0], [38, -10, 1], [-26, -26, 1], [24, -28, 0], [-32, 18, 2], [34, 14, 2]]) {
+        q.moveTo(tx, ty).quadraticCurveTo(tx + dx * 0.6 * s, ty + (dy - 20) * s, tx + dx * s, ty + dy * s).quadraticCurveTo(tx + dx * 0.4 * s, ty + (dy * 0.3 + 2) * s, tx, ty).fill(this.p.leaf[tone]);
+      }
+      q.circle(tx - 3 * s, ty + 4 * s, 3.4 * s).circle(tx + 4 * s, ty + 5 * s, 3.4 * s).fill(shade(this.p.wood, 0.7));
+    }, { w: 34 * s });
+  }
+
+  campfire(x: number, y: number) {
+    return this.prop(x, y, 24, 34, q => {
+      for (let i = 0; i < 9; i++) q.ellipse(Math.cos(i * 0.7) * 24, Math.sin(i * 0.7) * 12, 6, 4.4).fill(this.p.stone);
+      q.poly([-13, 0, 13, -7, 15, -3, -11, 4]).poly([13, 2, -13, -7, -15, -3, 11, 5]).fill(this.p.wood);
+      q.poly([-10, -2, -13, -17, -5, -12, 0, -34, 6, -14, 13, -20, 10, -2]).fill(this.p.accent).poly([-5, -2, -6, -11, 0, -20, 6, -10, 5, -2]).fill(0xffe9a8);
+    });
+  }
+
+  flag(x: number, y: number, color: number, tall = 98) {
+    return this.prop(x, y, 5, tall, q => {
+      q.rect(-1.5, -tall, 3, tall).fill(this.p.ink).moveTo(1.5, -tall).bezierCurveTo(16, -tall - 6, 20, -tall + 10, 34, -tall + 4).lineTo(34, -tall + 26).bezierCurveTo(20, -tall + 32, 16, -tall + 16, 1.5, -tall + 22).fill(color);
+    });
+  }
+
+  /** Open water past a line through (x, y). Returns a test for being in it. */
+  sea(x: number, y: number, axis: 'u' | 'v') {
+    const { g, p, rng } = this;
+    const strip = (from: number, half: number, color: number) => axis === 'u' ? tile(g, ...corner(x, y, from + half, 0), half, 3000, color) : tile(g, ...corner(x, y, 0, from + half), 3000, half, color);
+    strip(-12, 1500, p.paper); strip(0, 1500, p.waterLight); strip(34, 1500, p.water);
+    for (let i = 0; i < 150; i++) {
+      const out = range(rng, 60, 900), along = range(rng, -1500, 1500), long = range(rng, 14, 46);
+      if (axis === 'u') tile(g, ...corner(x, y, out, along), 2.4, long, p.waterLight); else tile(g, ...corner(x, y, along, out), long, 2.4, p.waterLight);
+    }
+    return axis === 'u' ? (px: number, py: number) => (px - x) / 2 + py - y > -24 : (px: number, py: number) => py - y - (px - x) / 2 > -24;
+  }
+
   /** A square stall with a counter and a striped awning. */
   stall(x: number, y: number, color: number, goods: number) {
     return this.prop(x, y, 34, 74, q => {
@@ -324,7 +361,6 @@ export class Parade {
     return q;
   }
 
-  get containers() { return this.marchers.map(m => m.q); }
   get running() { return this.travelled < this.length; }
   private get length() { return Math.abs(this.to[0] - this.from[0]) + Math.max(0, ...this.marchers.map(m => m.back)); }
 
@@ -354,3 +390,47 @@ export function throwConfetti(burst: Burst, host: Host, p: Palette, x: number, y
 /** An outfit change that swaps Barry's bucket hat, caps and beanies for hats that suit the time or place. */
 export const hats = (bucket: Look['hat'], cap: Look['hat'], beanie: Look['hat']) => (look: Look): Look =>
   ({ ...look, balloon: null, hat: look.hat === 'bucket' ? bucket : look.hat === 'cap' ? cap : look.hat === 'beanie' ? beanie : look.hat });
+
+/** True within `half` of the straight lane along one of the walking axes through (x, y). */
+export const lane = (x: number, y: number, axis: 'u' | 'v', half: number) => (px: number, py: number) =>
+  Math.abs(py - y - (axis === 'u' ? 1 : -1) * (px - x) / 2) < half;
+
+/** People near a point run away from it. */
+export function scare(host: Host, x: number, y: number, reach: number, run = 90) {
+  for (const person of host.people) if (Math.hypot(person.x - x, (person.y - y) * 2) < reach) host.dash(person, person.x < x ? -1 : 1, person.y < y ? -1 : 1, run);
+}
+
+/** People in a lane jump out of the way of whatever comes down it. */
+export function clearLane(host: Host, x: number, y: number, axis: 'u' | 'v', half: number) {
+  const k = axis === 'u' ? 1 : -1;
+  for (const person of host.people) {
+    const off = person.y - y - k * (person.x - x) / 2, side = off < 0 ? -1 : 1;
+    if (Math.abs(off) < half) host.dash(person, -k * side, side, half - Math.abs(off) + 24);
+  }
+}
+
+/** Someone who belongs to the scene and is never one of the crowd. */
+export function actor(host: Host, look: Look, x = -999, y = -999) {
+  const person = new Person(host.atlas, look, 'crowd');
+  person.position.set(x, y);
+  person.zIndex = y;
+  host.sorted.addChild(person);
+  return person;
+}
+
+/** A pitched roof over a box, with its ridge along the u axis. `wall` fills the triangle at the end. */
+export function gable(q: Graphics, a: number, b: number, z: number, rise: number, roof: number, wall: number) {
+  const l = corner(0, -z, -a, b), f = corner(0, -z, a, b), r = corner(0, -z, a, -b), t1 = corner(0, -z - rise, -a, 0), t2 = corner(0, -z - rise, a, 0);
+  q.poly([...f, ...r, ...t2]).fill(shade(wall, 0.74)).poly([...l, ...f, ...t2, ...t1]).fill(roof);
+  return q.poly([l[0], l[1], f[0], f[1], f[0], f[1] + 5, l[0], l[1] + 5]).fill(shade(roof, 0.8));
+}
+
+/** Hangs a string of bulbs between two points. */
+export function bulbs(q: Graphics, x1: number, y1: number, x2: number, y2: number, colors: number[], ink: number, sag = 26) {
+  const n = Math.max(6, Math.round(Math.hypot(x2 - x1, y2 - y1) / 24));
+  const at = (t: number): [number, number] => [x1 + (x2 - x1) * t, y1 + (y2 - y1) * t + Math.sin(t * Math.PI) * sag];
+  q.moveTo(...at(0));
+  for (let i = 1; i <= n; i++) q.lineTo(...at(i / n));
+  q.stroke({ color: ink, width: 1.4 });
+  for (let i = 1; i < n; i++) q.circle(at(i / n)[0], at(i / n)[1] + 3, 3.6).fill(colors[i % colors.length]);
+}

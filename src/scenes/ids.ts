@@ -11,4 +11,17 @@ export type SceneId =
   | 'ski'
   | 'stadium'
   | 'airport'
-  | 'crossing';
+  | 'crossing'
+  | 'xmas'
+  | 'carnival'
+  | 'stoneage'
+  | 'egypt'
+  | 'vikings'
+  | 'castle'
+  | 'pirates'
+  | 'west'
+  | 'jazz'
+  | 'rocket'
+  | 'disco'
+  | 'arcade'
+  | 'moon';

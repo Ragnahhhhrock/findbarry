@@ -1,7 +1,7 @@
 import { Graphics } from 'pixi.js';
 import { PICNIC, shade } from '../palettes';
 import { pick, range } from '../rng';
-import { block, Burst, corner, Kit, leftPanel, pyramid, rightPanel, type SceneDef, tile } from './kit';
+import { block, Burst, corner, Kit, leftPanel, pyramid, rightPanel, scare, type SceneDef, tile } from './kit';
 
 const FRUIT = [0xd9534a, 0xf08a4b, 0x7fae5c, 0x8c6a9e];
 
@@ -61,7 +61,7 @@ export const market: SceneDef = {
       event(host) {
         const [x, y] = carts[turn++ % carts.length];
         spill.throw(host, 60, i => new Graphics().circle(0, 0, 6).fill(FRUIT[i % 3]).ellipse(-2, -2, 2, 1.4).fill({ color: 0xffffff, alpha: 0.5 }), x, y - 26, { spread: 270, up: 330, drop: [-60, 150], life: [4, 6.5] });
-        for (const person of host.people) if (Math.hypot(person.x - x, (person.y - y) * 2) < 210) host.dash(person, person.x < x ? -1 : 1, person.y < y ? -1 : 1, 90);
+        scare(host, x, y, 210, 90);
       },
     });
   },

@@ -78,15 +78,6 @@ export const beach: SceneDef = {
     const colors = [p.accent, p.clothes[2], p.clothes[3], p.clothes[4]];
     for (let i = -14; i < 20; i++) hut(40 + i * 84, colors[(i + 40) % 4]);
 
-    const palm = (x: number, y: number, s = 1) => kit.prop(x, y, 12 * s, 96 * s, q => {
-      for (let i = 0; i < 6; i++) q.rect((-4 + i * 1.6) * s, (-14 - i * 13) * s, (8 - i * 0.6) * s, 14 * s).fill(shade(p.wood, i % 2 ? 1 : 0.9));
-      const [tx, ty] = [7 * s, -82 * s];
-      for (const [dx, dy, tone] of [[-40, -6, 0], [38, -10, 1], [-26, -26, 1], [24, -28, 0], [-32, 18, 2], [34, 14, 2]]) {
-        q.moveTo(tx, ty).quadraticCurveTo(tx + dx * 0.6 * s, ty + (dy - 20) * s, tx + dx * s, ty + dy * s).quadraticCurveTo(tx + dx * 0.4 * s, ty + (dy * 0.3 + 2) * s, tx, ty).fill(p.leaf[tone]);
-      }
-      q.circle(tx - 3 * s, ty + 4 * s, 3.4 * s).circle(tx + 4 * s, ty + 5 * s, 3.4 * s).fill(shade(p.wood, 0.7));
-    }, { w: 34 * s });
-
     kit.box(300, 560, 40, 26, 62, q => { // ice cream van
       block(q, 0, 0, 40, 26, 48, p.paper, 7);
       leftPanel(q, 26, -40, 40, 7, 20, p.clothes[3]);
@@ -136,14 +127,14 @@ export const beach: SceneDef = {
     const ball = (x: number, y: number) => kit.prop(x, y, 7, 14, q => { q.circle(0, -8, 8).fill(p.paper).ellipse(0, -8, 3.4, 8).fill(p.accent); });
 
     const dry = (x: number, y: number) => depth(x, y) > -70 || y < walk(x) + 80;
-    for (const [x, y] of [[90, 700], [905, 330], [560, 480], [60, 1130]]) palm(x, y);
+    for (const [x, y] of [[90, 700], [905, 330], [560, 480], [60, 1130]]) kit.palm(x, y);
     for (let i = 0; i < 6; i++) kit.bench(70 + i * 170, walk(70 + i * 170) - 24);
     kit.scatter(24, 46, (x, y) => umbrella(x, y, pick(rng, [p.accent, p.clothes[4], p.clothes[2], p.clothes[3]])), dry);
     kit.scatter(7, 26, castle, dry);
     kit.scatter(5, 22, ball, dry);
 
     const avoid = (x: number, y: number) => depth(x, y) > -60 || Math.abs(y - walk(x) + 50) < 130;
-    kit.outskirts(150, (x, y) => (rng() < 0.45 || y < walk(x) ? palm(x, y, range(rng, 0.9, 1.3)) : umbrella(x, y, pick(rng, colors))), avoid);
+    kit.outskirts(150, (x, y) => (rng() < 0.45 || y < walk(x) ? kit.palm(x, y, range(rng, 0.9, 1.3)) : umbrella(x, y, pick(rng, colors))), avoid);
 
     let time = 0, wave = Infinity;
     return kit.scene({

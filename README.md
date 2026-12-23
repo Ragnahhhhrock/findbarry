@@ -6,10 +6,10 @@ Part of [30 Products 30 Days](https://30products30days.com).
 
 ## Status
 
-Thirteen rounds, each in a different place: from a park, a zoo and a ski slope to Ancient Rome and a Barry
-convention. Some rounds have several real Barrys, and all of them must be found.
+Twenty-six rounds, each in a different place and time: from a park, a zoo and a ski slope to the Stone Age,
+Ancient Rome, a pirate port and a moon base. Some rounds have several real Barrys, and all of them must be found.
 
-The spotting rule: Barry has a yellow bucket hat, a teal jumper and a moustache (in Ancient Rome, a yellow wreath and a teal toga). Nobody else has all three.
+The spotting rule: Barry has a yellow bucket hat, a teal jumper and a moustache (in the past and the future, whatever yellow hat and teal top suit the time). Nobody else has all three.
 When he is in disguise he changes the hat or the jumper, and keeps the moustache and the other item. In those
 rounds nobody else pairs a moustache with either one.
 

@@ -84,11 +84,7 @@ export const festival: SceneDef = {
     });
     truck(150, 1000, p.accent); truck(270, 1060, p.clothes[4]); truck(850, 1010, p.clothes[3]); truck(730, 1070, 0x6f9fc4);
 
-    kit.prop(500, 1460, 24, 34, q => { // campfire
-      for (let i = 0; i < 9; i++) q.ellipse(Math.cos(i * 0.7) * 24, Math.sin(i * 0.7) * 12, 6, 4.4).fill(p.stone);
-      q.poly([-13, 0, 13, -7, 15, -3, -11, 4]).poly([13, 2, -13, -7, -15, -3, 11, 5]).fill(p.wood);
-      q.poly([-10, -2, -13, -17, -5, -12, 0, -34, 6, -14, 13, -20, 10, -2]).fill(p.accent).poly([-5, -2, -6, -11, 0, -20, 6, -10, 5, -2]).fill(0xffe9a8);
-    });
+    kit.campfire(500, 1460);
     const flag = (x: number, y: number) => kit.prop(x, y, 5, 100, q => {
       const color = pick(rng, neon);
       q.rect(-1.5, -98, 3, 98).fill(p.stone).moveTo(1.5, -98).bezierCurveTo(16, -104, 20, -88, 34, -94).lineTo(34, -72).bezierCurveTo(20, -66, 16, -82, 1.5, -76).fill(color);

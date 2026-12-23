@@ -1,7 +1,7 @@
 import { Graphics } from 'pixi.js';
 import { PICNIC, shade } from '../palettes';
 import { pick, range } from '../rng';
-import { block, Burst, column, corner, Kit, leftPanel, rightPanel, type SceneDef, tile } from './kit';
+import { block, Burst, column, corner, Kit, leftPanel, rightPanel, scare, type SceneDef, tile } from './kit';
 
 export const supermarket: SceneDef = {
   name: 'The supermarket',
@@ -72,7 +72,7 @@ export const supermarket: SceneDef = {
       event(host) {
         const [x, y] = stacks[turn++ % stacks.length];
         tumble.throw(host, 60, i => new Graphics().roundRect(-5, -7, 10, 14, 2).fill(i % 2 ? p.accent : p.clothes[2]).rect(-5, -3, 10, 6).fill(p.paper), x, y - 40, { spread: 280, up: 300, drop: [-20, 170], life: [4, 6.5] });
-        for (const person of host.people) if (Math.hypot(person.x - x, (person.y - y) * 2) < 230) host.dash(person, person.x < x ? -1 : 1, person.y < y ? -1 : 1, 80);
+        scare(host, x, y, 230, 80);
       },
     });
   },
