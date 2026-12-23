@@ -34,6 +34,7 @@ Google Analytics needs `VITE_GA_ID` in `.env.production.local` (see `.env.exampl
 | `src/park.ts` | The park scene and the isometric drawing helpers |
 | `src/person.ts` | Character looks, including lookalikes, fakes and disguises |
 | `src/world.ts` | Crowd movement, animals and distractions |
+| `src/tutorial.ts`, `src/tutorial.css` | The animated "How to play" steps |
 | `src/camera.ts` | Pinch, pan, wheel zoom and taps |
 | `src/analytics.ts` | Google Analytics loader and game events |
 | `src/audio.ts` | Generated lo-fi music and sound effects |

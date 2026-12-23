@@ -81,6 +81,15 @@ export class Camera {
 
   flyTo(x: number, y: number, scale: number) { this.goal = { x, y, scale }; }
 
+  /** A slow loop over the scene, for the menu. */
+  wander(time: number) {
+    this.goal = null;
+    this.scale = this.min * 1.7;
+    this.x = WORLD.w / 2 + Math.sin(time * 0.09) * WORLD.w * 0.22;
+    this.y = WORLD.h / 2 + Math.cos(time * 0.065) * WORLD.h * 0.2;
+    this.clamp();
+  }
+
   zoomBy(f: number) { this.zoomAt(this.vw / 2, (this.vh + HUD_TOP) / 2, f); this.clamp(); }
 
   toWorld(sx: number, sy: number) {

@@ -1,20 +1,28 @@
 import './style.css';
+import './tutorial.css';
 import { Application } from 'pixi.js';
 import { startAnalytics, track } from './analytics';
 import { buildAtlas } from './atlas';
 import { GameAudio } from './audio';
 import { Camera } from './camera';
-import { LEVELS, WRONG_TAP_PENALTY } from './levels';
+import { type Level, LEVELS, WRONG_TAP_PENALTY } from './levels';
 import { css, PICNIC as palette } from './palettes';
-import { barryLook, Person } from './person';
+import { barryLook, type Look, Person } from './person';
 import { mulberry32 } from './rng';
+import { STEPS, tutorialScene } from './tutorial';
 import { World } from './world';
 
 /** Named for the number of rounds, so times from shorter versions aren't compared. */
 const COFFEE_URL = 'https://donate.stripe.com/14A6oz9ihfcxaFiauMaAw0u';
 const BEST_KEY = `fb-best-${LEVELS.length}`;
 
-type State = 'menu' | 'briefing' | 'playing' | 'paused' | 'won' | 'lost';
+/** Set once someone has seen or skipped the tutorial. */
+const TAUGHT_KEY = 'fb-taught';
+/** A livelier park to drift over behind the menu. */
+const MENU_LEVEL: Level = { ...LEVELS[0], people: 150, lookalikes: 14, dogs: 2, distractions: ['balloons', 'birds'], distractEvery: 11 };
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+type State = 'menu' | 'tutorial' | 'briefing' | 'playing' | 'paused' | 'won' | 'lost';
 
 const stage = document.getElementById('stage')!;
 const ui = document.getElementById('ui')!;
@@ -30,12 +38,15 @@ const stored = (key: string) => { try { return localStorage.getItem(key); } catc
 const store = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* storage blocked */ } };
 
 let state: State = 'menu';
+let step = 0;
 let levelIndex = 0;
 let timeLeft = 0;
 let total = 0;
 let lastTick = 0;
 let world: World;
 let foundBefore = 0;
+/** True when the tutorial leads into round 1, false when it was opened from the menu. */
+let starting = false;
 const thanked = new URLSearchParams(location.search).get('thanks') === 'coffee';
 
 ui.innerHTML = `
@@ -52,11 +63,13 @@ const $ = <T extends HTMLElement>(sel: string) => ui.querySelector<T>(sel)!;
 const hud = $('.hud'), zoom = $('.zoom'), clock = $('.clock'), bar = $('.bar'), timeText = $('.time'), count = $('.count');
 const toast = $('.toast'), screen = $('.screen'), card = $('.card');
 
-function portrait(): HTMLCanvasElement {
-  const barry = new Person(atlas, barryLook(palette), 'barry');
-  barry.animate(0);
-  const canvas = app.renderer.extract.canvas({ target: barry, resolution: 6 }) as HTMLCanvasElement;
-  barry.destroy();
+const portrait = () => figure(barryLook(palette));
+
+function figure(look: Look): HTMLCanvasElement {
+  const person = new Person(atlas, look, 'crowd');
+  person.animate(0);
+  const canvas = app.renderer.extract.canvas({ target: person, resolution: 6 }) as HTMLCanvasElement;
+  person.destroy();
   return trim(canvas);
 }
 
@@ -78,9 +91,9 @@ function trim(source: HTMLCanvasElement): HTMLCanvasElement {
   return out;
 }
 
-function buildWorld() {
+function buildWorld(level = LEVELS[levelIndex]) {
   if (world) { app.stage.removeChild(world); world.destroy({ children: true }); }
-  world = new World(atlas, palette, LEVELS[levelIndex], mulberry32((Math.random() * 2 ** 32) >>> 0));
+  world = new World(atlas, palette, level, mulberry32((Math.random() * 2 ** 32) >>> 0));
   world.onDistraction = kind => { if (state === 'playing') audio.play(kind); };
   app.stage.addChild(world);
   camera.target = world;
@@ -111,10 +124,12 @@ function setState(next: State) {
   if (next !== 'playing') camera.release();
   hud.hidden = zoom.hidden = next !== 'playing';
   screen.hidden = next === 'playing';
-  screen.className = 'screen' + (next === 'paused' || next === 'briefing' ? ' cover' : next === 'won' || next === 'lost' ? ' low' : '');
+  screen.className = 'screen' + (next === 'paused' || next === 'briefing' || next === 'tutorial' ? ' cover' : next === 'won' || next === 'lost' ? ' low' : '');
   audio.duck(next === 'paused');
   if (next !== 'playing') renderCard();
 }
+
+const title = [...'Find Barry'].map((c, i) => `<span aria-hidden="true" style="--i:${i}">${c}</span>`).join('');
 
 const trait = (name: string, swapped: boolean) => swapped ? `<span class="swapped"><s>${name}</s></span>` : `<span>${name}</span>`;
 
@@ -124,17 +139,27 @@ const toggles = () => `<div class="row">
   <button data-act="music" aria-pressed="${audio.musicOn}">Music ${audio.musicOn ? 'on' : 'off'}</button>
   <button data-act="sound" aria-pressed="${audio.soundOn}">Sounds ${audio.soundOn ? 'on' : 'off'}</button></div>`;
 
+/** Updates the buttons in place, so the card's animations don't start again. */
+function showToggles() {
+  card.querySelector('.row')!.outerHTML = toggles();
+}
+
 function renderCard() {
   const level = LEVELS[levelIndex];
   const last = levelIndex === LEVELS.length - 1;
   const best = Number(stored(BEST_KEY));
   const html: Record<Exclude<State, 'playing'>, () => string> = {
-    menu: () => `<div data-portrait></div><h1>Find Barry</h1><p>${thanked ? 'Barry says thanks for the coffee! Now, where did he go?' : "He's in the crowd somewhere. Spot him before time runs out."}</p>
+    menu: () => `<div class="peek" data-portrait></div><h1 class="title" aria-label="Find Barry">${title}</h1><p>${thanked ? 'Barry says thanks for the coffee! Now, where did he go?' : "He's in the crowd somewhere. Spot him before time runs out."}</p>
       <button class="primary" data-act="start">Play</button>
+      <button data-act="howto">How to play</button>
       ${best ? `<p class="small">Best run: ${best.toFixed(1)}s</p>` : ''}
       ${toggles()}
       ${coffee('menu')}
       <p class="small"><a href="https://30products30days.com" target="_blank" rel="noopener">Part of 30 Products 30 Days</a> · <a href="/privacy">Privacy</a></p>`,
+    tutorial: () => `<h2>${STEPS[step].title}</h2><div class="demo-slot"></div><p class="steptext">${STEPS[step].text}</p>
+      <div class="dots" role="img" aria-label="Step ${step + 1} of ${STEPS.length}">${STEPS.map((_, i) => `<i${i === step ? ' class="on"' : ''}></i>`).join('')}</div>
+      <button class="primary" data-act="step">${step < STEPS.length - 1 ? 'Next' : starting ? 'Start round 1' : 'Got it'}</button>
+      ${step < STEPS.length - 1 ? '<button data-act="skip">Skip</button>' : ''}`,
     briefing: () => `<p class="small">Round ${levelIndex + 1} of ${LEVELS.length}</p><h2>${level.title}</h2><div data-portrait></div>
       <div class="traits">${trait('Yellow bucket hat', world.swap === 'hat')}${trait('Teal jumper', world.swap === 'top')}${trait('Moustache', false)}</div>
       <p>${level.hint}${world.swap ? ` He's changed his ${world.swap === 'hat' ? 'hat' : 'jumper'}, but kept the rest.` : ''}</p><p class="small">${level.people} people, ${level.seconds} seconds. A wrong tap costs ${WRONG_TAP_PENALTY} seconds.</p>
@@ -148,6 +173,7 @@ function renderCard() {
       <button class="primary" data-act="retry">Try again</button><button data-act="quit">Quit to menu</button>`,
   };
   card.innerHTML = html[state as Exclude<State, 'playing'>]();
+  card.querySelector('.demo-slot')?.replaceWith(tutorialScene(step, palette, figure));
   card.querySelector('[data-portrait]')?.replaceChildren(portrait());
 }
 
@@ -214,12 +240,33 @@ const round = () => ({ round: levelIndex + 1, round_name: LEVELS[levelIndex].tit
 
 function menu() {
   levelIndex = 0; total = 0;
-  buildWorld();
+  buildWorld(MENU_LEVEL);
   setState('menu');
 }
 
+function begin() {
+  total = 0;
+  track('game_start');
+  brief(0);
+}
+
+function teach(thenPlay: boolean) {
+  step = 0;
+  starting = thenPlay;
+  track('tutorial_start', { from: thenPlay ? 'first_play' : 'menu' });
+  setState('tutorial');
+}
+
+function taught() {
+  store(TAUGHT_KEY, 'yes');
+  if (starting) begin(); else setState('menu');
+}
+
 const actions: Record<string, () => void> = {
-  start: () => { total = 0; track('game_start'); brief(0); },
+  start: () => { if (stored(TAUGHT_KEY)) begin(); else teach(true); },
+  howto: () => teach(false),
+  step: () => { if (++step < STEPS.length) renderCard(); else { track('tutorial_complete'); taught(); } },
+  skip: () => { track('tutorial_skip', { step: step + 1 }); taught(); },
   go: () => { timeLeft = LEVELS[levelIndex].seconds; lastTick = 0; camera.fit(); showCount(); setState('playing'); audio.play('go'); track('round_start', round()); },
   next: () => brief(levelIndex + 1),
   retry: () => { track('round_retry', round()); brief(levelIndex); },
@@ -227,8 +274,8 @@ const actions: Record<string, () => void> = {
   resume: () => setState('playing'),
   quit: () => { track('game_quit', { ...round(), from: state }); menu(); },
   menu,
-  music: () => { audio.toggleMusic(); track('music_toggle', { on: audio.musicOn }); renderCard(); },
-  sound: () => { audio.toggleSound(); track('sound_toggle', { on: audio.soundOn }); renderCard(); },
+  music: () => { audio.toggleMusic(); track('music_toggle', { on: audio.musicOn }); showToggles(); },
+  sound: () => { audio.toggleSound(); track('sound_toggle', { on: audio.soundOn }); showToggles(); },
   zoomin: () => camera.zoomBy(1.5),
   zoomout: () => camera.zoomBy(1 / 1.5),
 };
@@ -261,8 +308,9 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 app.ticker.add(({ deltaMS }) => {
   const dt = Math.min(deltaMS, 100) / 1000;
   camera.resize(app.screen.width, app.screen.height);
-  const frozen = state === 'paused' || state === 'briefing' || state === 'won' || state === 'lost';
+  const frozen = state === 'tutorial' || state === 'paused' || state === 'briefing' || state === 'won' || state === 'lost';
   if (!frozen) world.update(dt);
+  if (state === 'menu' && !calm.matches) camera.wander(performance.now() / 1000);
   if (state === 'playing') {
     timeLeft -= dt;
     const seconds = Math.ceil(timeLeft);
@@ -277,7 +325,7 @@ app.ticker.add(({ deltaMS }) => {
 });
 
 applyPalette();
-buildWorld();
+buildWorld(MENU_LEVEL);
 setState('menu');
 startAnalytics();
 if (thanked) {

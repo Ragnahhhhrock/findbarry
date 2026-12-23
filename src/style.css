@@ -48,3 +48,24 @@ h2 { font-size: 25px; line-height: 1.15; font-weight: 800; }
 @keyframes hit { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 @media (max-height: 560px) { .card { padding: 14px 18px; gap: 8px; } .card canvas { height: 76px; } h1 { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { .hud .clock.hit { animation: none; } }
+
+/* Home screen: the title drops in letter by letter while Barry keeps popping up behind it. */
+.peek { height: 124px; margin-bottom: -14px; padding: 0 20px; overflow: hidden; }
+.peek canvas { animation: peek 7s infinite; }
+.title span { display: inline-block; white-space: pre; animation: drop .55s cubic-bezier(.3, 1.5, .5, 1) backwards; animation-delay: calc(var(--i) * 45ms); }
+.title { position: relative; }
+@keyframes drop { from { transform: translateY(-46px); opacity: 0; } }
+@keyframes peek {
+  0%, 6% { transform: translateY(102%); }
+  12%, 24% { transform: translateY(46%); }
+  27%, 36% { transform: translateY(46%) scaleX(-1); }
+  41%, 47% { transform: translateY(102%); }
+  53% { transform: translateY(-3%); }
+  56%, 68% { transform: none; }
+  71%, 79% { transform: scaleX(-1); }
+  82%, 91% { transform: none; }
+  97%, 100% { transform: translateY(102%); }
+}
+@media (max-height: 560px) { .peek { height: 76px; } }
+@media (prefers-reduced-motion: reduce) { .peek canvas, .title span { animation: none; } }
+@media (max-height: 620px) { .card { padding: 16px 20px; gap: 8px; } }
