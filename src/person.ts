@@ -3,7 +3,7 @@ import { type Atlas, type Part, PART_ANCHOR } from './atlas';
 import { HAIR, MOUSTACHE, type Palette, SKINS } from './palettes';
 import { pick, type Rng } from './rng';
 
-export type Hat = 'none' | 'bucket' | 'cap' | 'beanie';
+export type Hat = 'none' | 'bucket' | 'cap' | 'beanie' | 'wreath' | 'helmet';
 export type Hair = 'none' | 'short' | 'long' | 'puff' | 'bun';
 
 export interface Look {
@@ -21,6 +21,11 @@ export interface Look {
   bag: number | null;
   balloon: number | null;
   drum?: number;
+  /** Colour of a pair of shorts, worn over bare legs. */
+  shorts?: number;
+  sash?: boolean;
+  suitcase?: number;
+  glow?: number;
 }
 
 export function barryLook(p: Palette): Look {
@@ -90,6 +95,20 @@ export function fakeLook(rng: Rng, p: Palette): Look {
   return look;
 }
 
+/** Someone at the convention: nearly Barry, with exactly one thing wrong. */
+export function costumeLook(rng: Rng, p: Palette): Look {
+  const look = barryLook(p);
+  look.skin = pick(rng, SKINS);
+  look.glasses = rng() < 0.2;
+  look.bag = rng() < 0.2 ? pick(rng, p.clothes) : null;
+  const wrong = pick(rng, ['moustache', 'moustache', 'hat', 'hat colour', 'top', 'top']);
+  if (wrong === 'moustache') { look.moustache = false; look.beard = rng() < 0.25; }
+  if (wrong === 'hat') { look.hat = pick<Hat>(rng, ['none', 'cap', 'beanie']); look.hatColor = pick(rng, p.clothes); look.hair = 'short'; }
+  if (wrong === 'hat colour') look.hatColor = pick(rng, p.clothes);
+  if (wrong === 'top') look.top = pick(rng, p.clothes);
+  return look;
+}
+
 /** A member of the marching band: matching hats and tops, so they read as one group. */
 export function bandLook(rng: Rng, p: Palette): Look {
   return {
@@ -126,7 +145,11 @@ export class Person extends Container {
     this.add('legR', l.dress ? l.skin : l.legs);
     this.add('armL', shirt);
     this.add('armR', shirt);
+    if (l.shorts !== undefined) this.add('shorts', l.shorts);
+    if (l.suitcase !== undefined) this.add('suitcase', l.suitcase);
+    if (l.glow !== undefined) this.add('glow', l.glow);
     this.add(l.dress ? 'dress' : 'torso', shirt);
+    if (l.sash) this.add('sash');
     this.add(l.dress ? 'dressShade' : 'torsoShade');
     if (l.bag !== null) this.add('backpack', l.bag);
     if (l.hair === 'bun') this.add('bun', l.hairColor);
@@ -139,7 +162,7 @@ export class Person extends Container {
     if (l.hair !== 'none') { this.add('hairShort', l.hairColor); this.add('hairBack', l.hairColor); }
     if (l.hat === 'bucket') { this.add('bucket', l.hatColor); this.add('bucketShade'); }
     if (l.hat === 'cap') { this.add('cap', l.hatColor); this.add('capBack', l.hatColor); }
-    if (l.hat === 'beanie') this.add('beanie', l.hatColor);
+    if (l.hat === 'beanie' || l.hat === 'wreath' || l.hat === 'helmet') this.add(l.hat, l.hatColor);
     if (l.balloon !== null) this.add('balloon', l.balloon);
     this.face(1, false);
   }
@@ -176,7 +199,7 @@ export class Person extends Container {
     p.armR!.y = -s * 1.4 * amp;
     const bob = this.walking ? -Math.abs(Math.cos(this.phase)) * 1.1 : s * 0.25;
     for (const child of this.children) {
-      if (child === p.shadow || child === p.legL || child === p.legR || child === p.armL || child === p.armR) continue;
+      if (child === p.shadow || child === p.legL || child === p.legR || child === p.armL || child === p.armR || child === p.suitcase) continue;
       child.y = bob;
     }
     if (this.shake > 0) {

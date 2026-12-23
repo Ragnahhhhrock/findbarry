@@ -3,9 +3,9 @@ import type { Atlas } from './atlas';
 import { Dog } from './dog';
 import type { Distraction, Level } from './levels';
 import { type Palette, shade } from './palettes';
-import { buildPark, type Scene, WORLD } from './park';
 import { bandLook, barryLook, disguisedLook, fakeLook, type Look, lookalikeLook, Person, randomLook, type Role, type Swap } from './person';
 import { pick, range, type Rng } from './rng';
+import { type Host, onTile, type Scene, type SceneDef, WORLD } from './scenes/kit';
 
 const MARGIN = { x: 34, top: 80, bottom: 26 };
 
@@ -13,7 +13,7 @@ const MARGIN = { x: 34, top: 80, bottom: 26 };
 const BAND_ROUTES = [[[-70, 45], [1070, 615]], [[-70, 1785], [1070, 1215]]];
 
 /** Everything that lives in the scene: the park, its crowd, the animals and the distractions. */
-export class World extends Container {
+export class World extends Container implements Host {
   readonly people: Person[] = [];
   /** Every real Barry in this round. */
   readonly barrys: Person[] = [];
@@ -22,41 +22,38 @@ export class World extends Container {
   readonly swap: Swap | null;
   onDistraction: (kind: Distraction) => void = () => {};
   private scene: Scene;
-  private sorted = new Container({ sortableChildren: true });
-  private sky = new Container();
-  private ducks: { g: Graphics; angle: number; r: number; speed: number }[] = [];
+  readonly sorted = new Container({ sortableChildren: true });
+  readonly sky = new Container();
   private flock: { g: Graphics; phase: number }[] = [];
   private balloons: { g: Graphics; speed: number; sway: number }[] = [];
   private dogs: Dog[] = [];
   private distractTimer: number;
   private distractCount = 0;
 
-  constructor(private atlas: Atlas, private palette: Palette, private level: Level, private rng: Rng) {
+  private readonly palette: Palette;
+
+  constructor(readonly atlas: Atlas, private def: SceneDef, private level: Level, readonly rng: Rng) {
     super();
-    this.scene = buildPark(palette);
-    this.addChild(this.scene.ground, this.sorted, this.sky);
+    const palette = this.palette = def.palette;
+    this.scene = def.build(palette);
+    this.addChild(this.scene.ground, this.sorted);
+    if (this.scene.overlay) this.addChild(this.scene.overlay);
+    this.addChild(this.sky);
     for (const p of this.scene.props) this.sorted.addChild(p);
 
     const spawn = (look: Look, role: Role) => {
-      const person = new Person(atlas, look, role);
       const spot = this.freeSpot(role === 'barry');
-      person.position.set(spot.x, spot.y);
-      person.tx = spot.x; person.ty = spot.y;
-      person.wait = range(rng, 0, 4);
-      person.speed = range(rng, 16, 30);
+      const person = this.join(this.dressed(look, role), role, spot.x, spot.y);
       person.face(rng() < 0.5 ? 1 : -1, role !== 'barry' && rng() < 0.35);
-      this.people.push(person);
-      this.sorted.addChild(person);
       return person;
     };
     const crowd = level.people - level.lookalikes - level.fakes - level.barrys;
-    for (let i = 0; i < crowd; i++) spawn(randomLook(rng, palette), 'crowd');
+    for (let i = 0; i < crowd; i++) def.crowd ? spawn(def.crowd(rng, palette), 'fake') : spawn(randomLook(rng, palette), 'crowd');
     for (let i = 0; i < level.lookalikes; i++) spawn(lookalikeLook(rng, palette, level.disguised), 'lookalike');
     for (let i = 0; i < level.fakes; i++) spawn(fakeLook(rng, palette), 'fake');
     this.swap = level.disguised ? pick<Swap>(rng, ['hat', 'top']) : null;
     for (let i = 0; i < level.barrys; i++) this.barrys.push(spawn(this.swap ? disguisedLook(rng, palette, this.swap) : barryLook(palette), 'barry'));
 
-    for (let i = 0; i < 5; i++) this.addDuck();
     for (let i = 0; i < level.dogs; i++) {
       const spot = this.freeSpot(false);
       const dog = new Dog(pick(rng, [palette.wood, palette.paper, palette.ink]), palette.accent, spot.x, spot.y);
@@ -66,17 +63,48 @@ export class World extends Container {
     this.distractTimer = level.distractEvery || Infinity;
   }
 
+  /** Barry's outfit has no luck in it, so he always matches his portrait. */
+  private dressed(look: Look, role: Role) {
+    return this.def.dress?.(look, role === 'barry' ? () => 0 : this.rng, this.palette) ?? look;
+  }
+
+  join(look: Look, role: Role, x: number, y: number) {
+    const person = new Person(this.atlas, look, role);
+    person.position.set(x, y);
+    person.tx = x; person.ty = y;
+    person.wait = range(this.rng, 0, 4);
+    person.speed = range(this.rng, 16, 30);
+    this.people.push(person);
+    this.sorted.addChild(person);
+    return person;
+  }
+
+  dash(p: Person, sx: number, sy: number, distance: number) {
+    if (p.march || this.found.has(p)) return false;
+    const x = p.x + sx * distance, y = p.y + sy * distance / 2;
+    if (!this.inBounds(x, y) || !this.clear(p, sx, sy, distance) || (p.role === 'barry' && this.hidden(x, y))) return false;
+    p.tx = x; p.ty = y; p.wait = 0; p.boost = 2.5;
+    p.face(sx, sy < 0);
+    p.setWalking(true);
+    return true;
+  }
+
   private inBounds(x: number, y: number) {
     return x > MARGIN.x && x < WORLD.w - MARGIN.x && y > MARGIN.top && y < WORLD.h - MARGIN.bottom;
   }
 
   private blocked(x: number, y: number) {
-    return this.scene.obstacles.some(o => Math.hypot(o.x - x, (o.y - y) * 2) < o.r);
+    if (this.scene.blocked?.(x, y)) return true;
+    return this.scene.obstacles.some(o => o.a ? onTile(x, y, o.x, o.y, o.a + 9, o.b! + 9) : Math.hypot(o.x - x, (o.y - y) * 2) < o.r);
   }
 
   /** True when a prop in front would cover someone standing here. */
   private hidden(x: number, y: number) {
-    return this.scene.obstacles.some(o => o.h > 30 && o.y > y && Math.abs(o.x - x) < o.r + 4 && y > o.y - o.h);
+    return this.scene.obstacles.some(o => {
+      const width = o.a ? o.a + o.b! : o.w ?? o.r;
+      const top = o.y - o.h - (o.a ? (o.a + o.b!) / 2 : 0);
+      return o.h > 30 && o.y > y && Math.abs(o.x - x) < width + 4 && y > top;
+    });
   }
 
   /** Keeps several Barrys from starting next to each other. */
@@ -86,11 +114,18 @@ export class World extends Container {
 
   private freeSpot(mustBeVisible: boolean) {
     for (let i = 0; i < 400; i++) {
-      const x = range(this.rng, MARGIN.x, WORLD.w - MARGIN.x);
-      const y = range(this.rng, MARGIN.top, WORLD.h - MARGIN.bottom);
+      const { x, y } = this.scene.spot?.(this.rng) ?? { x: range(this.rng, MARGIN.x, WORLD.w - MARGIN.x), y: range(this.rng, MARGIN.top, WORLD.h - MARGIN.bottom) };
       if (!this.blocked(x, y) && this.inBounds(x, y) && !(mustBeVisible && (this.hidden(x, y) || this.nearBarry(x, y)))) return { x, y };
     }
     return { x: 500, y: 1010 };
+  }
+
+  private clear(from: { x: number; y: number }, sx: number, sy: number, dist: number) {
+    for (let d = 12; d <= dist + 11; d += 12) {
+      const t = Math.min(d, dist);
+      if (this.blocked(from.x + sx * t, from.y + sy * t / 2)) return false;
+    }
+    return true;
   }
 
   /** People walk along the two isometric axes, and only where the way is clear. */
@@ -101,12 +136,7 @@ export class World extends Container {
       const x = from.x + sx * dist, y = from.y + sy * dist / 2;
       if (!this.inBounds(x, y)) continue;
       if (mustBeVisible && this.hidden(x, y)) continue;
-      let clear = true;
-      for (let d = 12; d <= dist + 11 && clear; d += 12) {
-        const t = Math.min(d, dist);
-        clear = !this.blocked(from.x + sx * t, from.y + sy * t / 2);
-      }
-      if (clear) return { x, y, sx, sy };
+      if (this.clear(from, sx, sy, dist)) return { x, y, sx, sy };
     }
     return null;
   }
@@ -146,27 +176,9 @@ export class World extends Container {
       p.zIndex = p.y;
       p.animate(dt);
     }
-    this.updateDucks(dt);
+    this.scene.update?.(dt, this);
     for (const dog of this.dogs) dog.update(dt, () => this.clearWalk(dog, 380));
     this.updateDistractions(dt);
-  }
-
-  private addDuck() {
-    const g = new Graphics();
-    g.ellipse(0, 0, 8, 4.5).fill(this.palette.paper);
-    g.circle(6, -6, 3.8).fill(this.palette.paper);
-    g.poly([9, -7, 13.5, -5.5, 9, -4.5]).fill(this.palette.accent);
-    this.scene.ground.addChild(g);
-    this.ducks.push({ g, angle: this.rng() * 6.3, r: range(this.rng, 45, 125), speed: range(this.rng, 0.08, 0.2) * pick(this.rng, [-1, 1]) });
-  }
-
-  private updateDucks(dt: number) {
-    for (const d of this.ducks) {
-      d.angle += d.speed * dt;
-      const { x, y } = this.scene.pond;
-      d.g.position.set(x + Math.cos(d.angle) * d.r, y + Math.sin(d.angle) * d.r / 2);
-      d.g.scale.x = Math.sin(d.angle) * d.speed > 0 ? -1 : 1;
-    }
   }
 
   private updateDistractions(dt: number) {
@@ -219,7 +231,8 @@ export class World extends Container {
   distract(kind: Distraction) {
     if (kind === 'birds') this.launchFlock();
     else if (kind === 'balloons') this.releaseBalloons();
-    else this.startBand();
+    else if (kind === 'band') this.startBand();
+    else this.scene.event?.(kind, this);
     if (this.level.barryRuns) for (const b of this.missing) { b.boost = 4.5; b.wait = 0.01; }
     this.onDistraction(kind);
   }

@@ -1,5 +1,5 @@
 import type { Container } from 'pixi.js';
-import { WORLD } from './park';
+import { WORLD } from './scenes/kit';
 
 const HUD_TOP = 64;
 const TAP_SLOP = 9;

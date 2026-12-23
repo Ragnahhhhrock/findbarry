@@ -6,10 +6,10 @@ Part of [30 Products 30 Days](https://30products30days.com).
 
 ## Status
 
-Playable prototype: one scene (the park) over eight rounds, from 40 people to 400.
-Two of the rounds have several real Barrys, and all of them must be found.
+Eleven rounds over six places: the park, a beach, a station, Ancient Rome, a night festival and a Barry
+convention. Some rounds have several real Barrys, and all of them must be found.
 
-The spotting rule: Barry has a yellow bucket hat, a teal jumper and a moustache. Nobody else has all three.
+The spotting rule: Barry has a yellow bucket hat, a teal jumper and a moustache (in Ancient Rome, a yellow wreath and a teal toga). Nobody else has all three.
 When he is in disguise he changes the hat or the jumper, and keeps the moustache and the other item. In those
 rounds nobody else pairs a moustache with either one.
 
@@ -17,6 +17,7 @@ rounds nobody else pairs a moustache with either one.
 
 ```
 npm install
+npm run dev:api   # the shared scoreboard, in a second terminal (run npm run build once first)
 npm run dev
 ```
 
@@ -31,7 +32,9 @@ Google Analytics needs `VITE_GA_ID` in `.env.production.local` (see `.env.exampl
 |---|---|
 | `src/levels.ts` | Difficulty settings for each round |
 | `src/palettes.ts` | The Picnic colour palette |
-| `src/park.ts` | The park scene and the isometric drawing helpers |
+| `src/scenes/` | One file for each place, with shared drawing helpers in `kit.ts` |
+| `src/points.ts`, `src/scores.ts` | Scoring, and the link to the shared scoreboard |
+| `worker/` | The scoreboard: high scores and the number of times Barry has been found |
 | `src/person.ts` | Character looks, including lookalikes, fakes and disguises |
 | `src/world.ts` | Crowd movement, animals and distractions |
 | `src/tutorial.ts`, `src/tutorial.css` | The animated "How to play" steps |

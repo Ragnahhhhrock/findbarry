@@ -1,3 +1,5 @@
+import type { Distraction } from './levels';
+
 /**
  * All sound is synthesised in the browser, so there are no audio files to
  * download or license. The lo-fi track is generated live and never loops exactly.
@@ -145,7 +147,7 @@ export class GameAudio {
     s.start(t, Math.random() * 0.7, len + 0.05);
   }
 
-  play(name: 'click' | 'wrong' | 'found' | 'lost' | 'tick' | 'go' | 'birds' | 'balloons' | 'band') {
+  play(name: 'click' | 'wrong' | 'found' | 'lost' | 'tick' | 'go' | Distraction) {
     if (!this.ctx || !this.soundOn) return;
     const t = this.ctx.currentTime + 0.005, out = this.sfx;
     const notes = (list: number[], gap: number, len: number, type: OscillatorType = 'triangle') =>
@@ -162,6 +164,17 @@ export class GameAudio {
         for (let i = 0; i < 16; i++) this.hit(t + i * 0.14, 1700, 0.08, i % 4 === 0 ? 0.6 : 0.3, out);
         notes([72, 72, 76, 79, 76, 79, 84], 0.28, 0.24);
         break;
+      case 'wave': for (let i = 0; i < 9; i++) this.hit(t + i * 0.13, 500 + 160 * Math.sin(i / 8 * Math.PI) * 3, 0.5, 0.12 + 0.3 * Math.sin((i + 1) / 10 * Math.PI), out); break;
+      case 'train':
+        for (const m of [63, 67, 70]) { this.voice('triangle', hz(m), t, 0.3, 0.22, out); this.voice('triangle', hz(m), t + 0.36, 0.6, 0.22, out); }
+        for (let i = 0; i < 10; i++) this.hit(t + 0.5 + i * (0.12 + i * 0.012), 900, 0.07, 0.3, out);
+        break;
+      case 'chariots':
+        for (let i = 0; i < 24; i++) this.hit(t + Math.floor(i / 3) * 0.3 + (i % 3) * 0.075, 700 + (i % 3) * 120, 0.06, 0.4, out);
+        notes([60, 64, 67, 67], 0.16, 0.3);
+        break;
+      case 'blackout': notes([57, 50, 43], 0.12, 0.35, 'sine'); for (let i = 0; i < 14; i++) this.hit(t + 0.3 + i * 0.07, 1500 + Math.random() * 700, 0.3, 0.12, out); break;
+      case 'confetti': this.hit(t, 1700, 0.12, 0.8, out); notes([72, 76, 79, 84], 0.07, 0.25); for (let i = 0; i < 12; i++) this.hit(t + 0.2 + i * 0.09, 2000 + Math.random() * 1200, 0.1, 0.12, out); break;
       case 'birds': for (let i = 0; i < 12; i++) this.hit(t + i * 0.09, 1200 + Math.random() * 900, 0.07, 0.3, out); break;
     }
   }

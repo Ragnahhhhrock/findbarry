@@ -1,7 +1,10 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "findbarry",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist", "not_found_handling": "404-page" },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "404-page", "run_worker_first": ["/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "SCOREBOARD", "class_name": "Scoreboard" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Scoreboard"] }],
   "routes": [{ "pattern": "findbarry.30products30days.com", "custom_domain": true }]
 }

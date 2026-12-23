@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev:api": "wrangler dev --port 8787",
+    "build": "tsc --noEmit && tsc --noEmit -p worker && vite build",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy"
   },
@@ -13,6 +14,7 @@
     "pixi.js": "^8.24.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "wrangler": "^4.177.0"

@@ -55,6 +55,17 @@ const PARTS = {
   bagSide: c => fillRound(c, -11.6, -26, 7, 12.5, 3),
   balloon: c => { c.strokeStyle = 'rgba(45,49,66,.6)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(8.6, -15); c.lineTo(10.6, -56); c.stroke(); dot(c, 10.6, -63, 6.6, 7.8); poly(c, [9, -54, 12.2, -54, 10.6, -57]); },
   drum: c => { fillRound(c, -3.5, -20, 13, 8, 1.5); dot(c, 3, -12, 6.5, 2.2); },
+  shorts: c => { fillRound(c, -5.8, -14, 11.6, 5, 1.5); fillRound(c, -5.8, -12, 5.2, 6, 1.2); fillRound(c, 0.6, -12, 5.2, 6, 1.2); },
+  wreath: c => {
+    for (const [x, y, turn] of [[-7.4, -4, -1.2], [-6, -7, -0.8], [-3, -8.8, -0.35], [0.8, -9, 0.1], [4.4, -7.8, 0.6], [7, -5, 1.1]]) {
+      c.beginPath(); c.ellipse(x, HEAD_Y + y, 3.5, 2.2, turn, 0, Math.PI * 2); c.fill();
+    }
+    fillRound(c, -8, HEAD_Y - 5.2, 16, 2.6, 1.3);
+  },
+  helmet: c => { c.beginPath(); c.arc(0, HEAD_Y - 1.6, 8.6, Math.PI, 0); c.fill(); fillRound(c, -8.8, HEAD_Y - 3, 5, 9, 2); fillRound(c, -1.6, HEAD_Y - 15, 3.2, 7, 1.5); },
+  sash: c => { c.fillStyle = 'rgba(255,248,234,.55)'; poly(c, [-6.5, -27.5, -2, -28, 8, -11, 9.6, -7, 5, -7]); },
+  suitcase: c => { fillRound(c, -17, -14, 8, 13, 1.8); c.fillStyle = SHADE; c.fillRect(-17, -10, 8, 1.4); c.fillStyle = INK; c.fillRect(-14.6, -20, 1, 6); c.fillRect(-11.6, -20, 1, 6); fillRound(c, -15, -21, 4.8, 1.6, 0.8); dot(c, -15.2, -0.6, 1.1); dot(c, -10.8, -0.6, 1.1); },
+  glow: c => { c.save(); c.translate(9, -26); c.rotate(0.35); fillRound(c, -1.3, -13, 2.6, 14, 1.3); c.restore(); },
   drumTop: c => { c.fillStyle = '#fff8ea'; dot(c, 3, -20, 6.5, 2.4); },
 } satisfies Record<string, Draw>;
 
