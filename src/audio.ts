@@ -107,10 +107,10 @@ export class GameAudio {
     // Vinyl: faint hiss with sparse clicks.
     const vinyl = ctx.createBuffer(1, ctx.sampleRate * 5, ctx.sampleRate);
     const v = vinyl.getChannelData(0);
-    for (let i = 0; i < v.length; i++) v[i] = (Math.random() * 2 - 1) * 0.012 + (Math.random() < 0.00012 ? (Math.random() * 2 - 1) * 0.5 : 0);
+    for (let i = 0; i < v.length; i++) v[i] = (Math.random() * 2 - 1) * 0.012 + (Math.random() < 0.00008 ? (Math.random() * 2 - 1) * 0.35 : 0);
     const src = ctx.createBufferSource();
     src.buffer = vinyl; src.loop = true;
-    const vg = ctx.createGain(); vg.gain.value = 0.35;
+    const vg = ctx.createGain(); vg.gain.value = 0.18;
     src.connect(vg).connect(this.tone);
     src.start();
 
