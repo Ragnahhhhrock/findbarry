@@ -27,3 +27,13 @@ body { font-family: "Nunito", sans-serif; }
 .wide .peekbox canvas { height: 372px; }
 .wide .endcard { left: 292px; right: 32px; top: 84px; }
 .wide .logo { font-size: 76px; }
+
+/* Thumbnails. Instagram's grid shows only the middle three quarters of the portrait one. */
+#thumb { position: absolute; inset: 0; }
+#thumb canvas { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); }
+#thumb .words { position: absolute; left: 0; right: 0; top: 102px; text-align: center; color: var(--paper); font-weight: 900; font-size: 130px; line-height: .84; letter-spacing: -.045em; }
+#thumb .words span { display: block; paint-order: stroke fill; -webkit-text-stroke: 22px var(--ink); }
+#thumb .chip { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%) rotate(-3deg); white-space: nowrap; background: var(--accent); color: var(--ink); font-weight: 900; font-size: 32px; line-height: 1.1; padding: 10px 20px 12px; border-radius: 18px; border: 5px solid var(--ink); }
+.wide #thumb canvas { left: auto; right: 14px; transform: none; }
+.wide #thumb .words { left: 34px; right: auto; top: 36px; text-align: left; font-size: 150px; }
+.wide #thumb .chip { left: 40px; bottom: 24px; transform: rotate(-3deg); font-size: 31px; }

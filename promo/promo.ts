@@ -4,7 +4,7 @@
  * `promo.frame(n)` and takes a picture of each one.
  */
 import { Application, Container } from 'pixi.js';
-import { buildAtlas } from '../src/atlas';
+import * as art from '../src/atlas';
 import { GameAudio, type Sound } from '../src/audio';
 import { type Level, LEVELS } from '../src/levels';
 import { css } from '../src/palettes';
@@ -32,7 +32,7 @@ await document.fonts.load('900 40px Nunito', 'Barry');
 await document.fonts.load('800 40px Nunito', 'Barry');
 await app.init({ width: W, height: H, antialias: true, autoDensity: true, resolution: devicePixelRatio, autoStart: false, preserveDrawingBuffer: true });
 document.getElementById('stage')!.appendChild(app.canvas);
-const atlas = buildAtlas();
+const atlas = art.buildAtlas();
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
@@ -339,4 +339,34 @@ async function soundtrack() {
   return btoa(text);
 }
 
-Object.assign(window, { promo: { frame, soundtrack, frames: Math.round(LENGTH * FPS), fps: FPS, shots, stage: (i: number) => { look(shots[i], 500, VIEW.crowdY, VIEW.fit, H / 2); $('#labels').hidden = true; $('.hud').hidden = true; $('#end').hidden = true; app.render(); } } });
+/** Barry drawn straight from the game's shapes, so he stays sharp at any size, with a cut-out edge like a sticker. */
+function sticker(height: number, units: number) {
+  // render.mjs exports PARTS from the atlas for this.
+  const parts = (art as unknown as { PARTS: Record<string, (c: CanvasRenderingContext2D) => void> }).PARTS;
+  const look = barryLook(SCENES.park.palette);
+  const layers: [string, number][] = [['legL', look.legs], ['legR', look.legs], ['armL', look.top], ['armR', look.top], ['torso', look.top], ['torsoShade', 0],
+    ['head', look.skin], ['eyes', 0], ['moustache', 0x4a3328], ['bucket', look.hatColor], ['bucketShade', 0]];
+  const scale = height * devicePixelRatio / units, edge = 9 * devicePixelRatio;
+  const make = () => { const c = document.createElement('canvas'); c.width = 30 * scale; c.height = height * devicePixelRatio; return c; };
+  const barry = make(), c = barry.getContext('2d')!;
+  c.translate(barry.width / 2, edge * 1.5); c.scale(scale, scale); c.translate(0, 50);
+  for (const [name, color] of layers) { c.fillStyle = css(color); parts[name](c); }
+  const flat = make(), f = flat.getContext('2d')!;
+  f.drawImage(barry, 0, 0); f.globalCompositeOperation = 'source-in'; f.fillStyle = css(SCENES.park.palette.paper); f.fillRect(0, 0, flat.width, flat.height);
+  const out = make(), o = out.getContext('2d')!;
+  for (let a = 0; a < 48; a++) o.drawImage(flat, Math.cos(a * Math.PI / 24) * edge, Math.sin(a * Math.PI / 24) * edge);
+  o.drawImage(barry, 0, 0);
+  out.style.height = `${height}px`;
+  return out;
+}
+
+function thumb() {
+  frame(Math.round(6 * BEAT * FPS));
+  if (WIDE) look(open, 560, 560, 1.15, H / 2); else look(open, 500, 640, 0.95, H / 2);
+  for (const el of document.querySelectorAll<HTMLElement>('#labels, .hud, #end, #finger')) el.hidden = true;
+  $('#thumb').hidden = false;
+  $('#thumb').prepend(WIDE ? sticker(418, 36) : sticker(462, 37));
+  app.render();
+}
+
+Object.assign(window, { promo: { frame, thumb, soundtrack, frames: Math.round(LENGTH * FPS), fps: FPS, shots, stage: (i: number) => { look(shots[i], 500, VIEW.crowdY, VIEW.fit, H / 2); $('#labels').hidden = true; $('.hud').hidden = true; $('#end').hidden = true; app.render(); } } });

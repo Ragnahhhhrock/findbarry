@@ -4,6 +4,7 @@
  *   npm install --no-save playwright-core @fontsource/nunito
  *   node promo/render.mjs out.mp4              the whole video (needs ffmpeg and Chrome)
  *   node promo/render.mjs stills/ 0 45 120     only these frames, as pictures
+ *   node promo/render.mjs cover.jpg thumb      the thumbnail
  *
  * Add --wide for the 1920x1080 version. The usual size is 1080x1920.
  * CHROME sets the browser to use.
@@ -31,7 +32,7 @@ const server = await createServer({
     name: 'promo',
     transform(code, id) {
       // Bigger character art than the game needs, for the close-ups.
-      if (id.endsWith('/src/atlas.ts')) return code.replace('const SCALE = 5;', 'const SCALE = 12;');
+      if (id.endsWith('/src/atlas.ts')) return code.replace('const SCALE = 5;', 'const SCALE = 12;').replace('const PARTS =', 'export const PARTS =');
     },
     transformIndexHtml: html => html.replace('</head>', `<style>${[800, 900].map(w =>
       `@font-face{font-family:Nunito;font-weight:${w};src:url(/@fs${fonts}/files/nunito-latin-${w}-normal.woff2)}`).join('')}</style></head>`),
@@ -60,7 +61,11 @@ async function film(frames, dir) {
   await page.close();
 }
 
-if (only.length) {
+if (only[0] === 'thumb') {
+  const page = await openPage();
+  await page.evaluate(() => window.promo.thumb());
+  await page.screenshot({ path: out, type: 'jpeg', quality: 93 });
+} else if (only.length) {
   mkdirSync(out, { recursive: true });
   if (only[0] === 'scenes') {
     const page = await openPage();
