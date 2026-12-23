@@ -13,7 +13,15 @@ import { mulberry32 } from '../src/rng';
 import { SCENES, type SceneId } from '../src/scenes';
 import { World } from '../src/world';
 
-const W = 432, H = 768, FPS = 30;
+/** `?wide` films the landscape version. Both sizes are filmed at 2.5x. */
+const WIDE = new URLSearchParams(location.search).has('wide');
+document.body.classList.toggle('wide', WIDE);
+const [W, H] = WIDE ? [768, 432] : [432, 768];
+const FPS = 30;
+/** The parts of the layout that differ between the two shapes. `eye` is the height on screen of whoever the camera is on. */
+const VIEW = WIDE
+  ? { fit: 0.768, crowdY: 500, crowdEnd: 700, intro: { eye: 255, scale: 4.9 }, tour: 250, chase: 272, say: 78, title: 40, end: { scale: 0.95, y: 800 } }
+  : { fit: 0.432, crowdY: 900, crowdEnd: 760, intro: { eye: 422, scale: 5 }, tour: 407, chase: 422, say: 184, title: 170, end: { scale: 0.8, y: 760 } };
 /** The music's beat, so that every cut lands on it. */
 const BEAT = 60 / 74;
 const BEATS = 28;
@@ -48,7 +56,9 @@ function shot(id: SceneId, seed: number, warm = 2, area = { x: 250, top: 480, bo
   for (let i = 0; i < 240; i++) {
     const s = inside.freeSpot(true);
     if (Math.abs(s.x - 500) > area.x || s.y < area.top || s.y > area.bottom) continue;
-    const near = world.people.filter(p => Math.hypot(p.x - s.x, p.y - s.y) < 130).length;
+    let near = world.people.filter(p => Math.hypot(p.x - s.x, p.y - s.y) < 130).length;
+    // In the wide opening there is room for a fake beside him, which would spoil the introduction.
+    if (WIDE && id === 'festival' && world.people.some(p => p.role === 'fake' && Math.hypot(p.x - s.x, p.y - s.y) < 200)) near = 0;
     if (near > best) { best = near; barry.position.set(s.x, s.y); }
   }
   hold(barry);
@@ -102,17 +112,17 @@ const PLACES: [SceneId, string, number, number, number, number][] = [
 
 interface Say { text: string; from: number; to: number; y: number; kind: string; x?: number; tilt?: number }
 const SAY: Say[] = [
-  { text: 'This is Barry.', from: 0, to: 4, y: 170, kind: 'big' },
-  { text: 'Yellow hat', from: 1, to: 4, y: 318, x: 102, kind: 'tag', tilt: -4 },
-  { text: 'Teal jumper', from: 2, to: 4, y: 470, x: 338, kind: 'tag', tilt: 4 },
-  { text: 'Moustache', from: 3, to: 4, y: 412, x: 96, kind: 'tag hot', tilt: -3 },
-  { text: 'Now find him.', from: 4.6, to: 6.6, y: 184, kind: 'big' },
-  { text: 'He gets around.', from: 8, to: 16, y: 150, kind: 'big' },
-  ...PLACES.map(([, text, from], i): Say => ({ text, from, to: PLACES[i + 1]?.[2] ?? 16, y: 520, kind: 'mid tag' })),
-  { text: 'And he has fans.', from: 16, to: 18, y: 184, kind: 'big' },
-  { text: 'Fake Barry! −5s', from: 18, to: 19.8, y: 184, kind: 'big hot' },
-  { text: 'Quick!', from: 19.8, to: 22, y: 184, kind: 'big' },
-  { text: 'Found him!', from: 22, to: 24, y: 184, kind: 'big' },
+  { text: 'This is Barry.', from: 0, to: 4, y: VIEW.title, kind: 'big' },
+  { text: 'Yellow hat', from: 1, to: 4, y: VIEW.intro.eye - 104, x: W / 2 - 114, kind: 'tag', tilt: -4 },
+  { text: 'Teal jumper', from: 2, to: 4, y: VIEW.intro.eye + 48, x: W / 2 + 122, kind: 'tag', tilt: 4 },
+  { text: 'Moustache', from: 3, to: 4, y: VIEW.intro.eye - 10, x: W / 2 - 120, kind: 'tag hot', tilt: -3 },
+  { text: 'Now find him.', from: 4.6, to: 6.6, y: VIEW.say, kind: 'big' },
+  { text: 'He gets around.', from: 8, to: 16, y: WIDE ? 40 : 150, kind: 'big' },
+  ...PLACES.map(([, text, from], i): Say => ({ text, from, to: PLACES[i + 1]?.[2] ?? 16, y: VIEW.tour + 113, kind: 'mid tag' })),
+  { text: 'And he has fans.', from: 16, to: 18, y: VIEW.say, kind: 'big' },
+  { text: 'Fake Barry! −5s', from: 18, to: 19.8, y: VIEW.say, kind: 'big hot' },
+  { text: 'Quick!', from: 19.8, to: 22, y: VIEW.say, kind: 'big' },
+  { text: 'Found him!', from: 22, to: 24, y: VIEW.say, kind: 'big' },
 ];
 const labels = SAY.map(s => {
   const el = document.createElement('div');
@@ -142,7 +152,7 @@ function portrait(look = barryLook(SCENES.park.palette)) {
   return c;
 }
 
-const open = shot('festival', 3, 3, { x: 300, top: 610, bottom: 760 });
+const open = shot('festival', 3, 3, { x: 300, top: 610, bottom: VIEW.crowdEnd });
 const places = PLACES.map(([id, , , seed, warm, early]) => {
   const s = shot(id, seed, warm);
   event(s);
@@ -174,9 +184,8 @@ $('.logo').innerHTML = [...'Find Barry'].map(c => `<span>${c}</span>`).join('');
 let current: Shot | null = null;
 let done = -1;
 let secondsShown = 0;
-const FIT = 0.432;
 
-function look(s: Shot, x: number, y: number, scale: number, cy = H * 0.53) {
+function look(s: Shot, x: number, y: number, scale: number, cy = VIEW.tour) {
   if (current !== s) {
     rig.removeChildren();
     rig.addChild(s.world);
@@ -220,20 +229,20 @@ function draw(n: number) {
   if (s === open) {
     const { x, y } = open.barry;
     const out = smooth((b - 4) / 2.1);
-    const scale = Math.exp(mix(Math.log(5 + b * 0.09), Math.log(FIT), out));
+    const near = VIEW.intro.scale, scale = Math.exp(mix(Math.log(near + b * 0.09), Math.log(VIEW.fit), out));
     shadeOver(s, mix(0.2, 1, out));
     // Follow the zoom, so that Barry drifts from the middle to his real place.
-    const k = (1 / scale - 1 / 5) / (1 / FIT - 1 / 5);
-    look(s, mix(x, 500, clamp(k)), mix(y - 24, 900, clamp(k)), scale, mix(H * 0.55, H / 2, out));
+    const k = clamp((1 / scale - 1 / near) / (1 / VIEW.fit - 1 / near));
+    look(s, mix(x, 500, k), mix(y - 24, VIEW.crowdY, k), scale, mix(VIEW.intro.eye, H / 2, out));
   } else if (s === con) {
     const a = mark, z = con.barry;
     const go = smooth((b - 18.9) / 2.3);
     const x = mix(a.x + 70 * (1 - smooth((b - 16) / 1.7)), z.x, go), y = mix(a.y - 24 + 90 * (1 - smooth((b - 16) / 1.7)), z.y - 24, go);
     const scale = mix(1.35, 2.1, smooth((b - 16) / 1.8)) - Math.sin(go * Math.PI) * 0.7 + 1.1 * smooth((b - 21.9) / 0.7);
-    look(s, x, y, scale, H * 0.55);
+    look(s, x, y, scale, VIEW.chase);
     con.world.pulseRings(t);
   } else if (s === finale) {
-    look(s, 500 + 60 * Math.sin(b * 0.12), 760 + (b - 24) * 9, 0.8, H / 2);
+    look(s, 500 + 60 * Math.sin(b * 0.12), VIEW.end.y + (b - 24) * 9, VIEW.end.scale, H / 2);
   } else {
     const since = b - PLACES[places.indexOf(s)][2];
     look(s, s.barry.x, s.barry.y - 24, 2.55 + since * 0.12);
@@ -330,4 +339,4 @@ async function soundtrack() {
   return btoa(text);
 }
 
-Object.assign(window, { promo: { frame, soundtrack, frames: Math.round(LENGTH * FPS), fps: FPS, shots, stage: (i: number) => { look(shots[i], 500, 900, FIT, H / 2); $('#labels').hidden = true; $('.hud').hidden = true; $('#end').hidden = true; app.render(); } } });
+Object.assign(window, { promo: { frame, soundtrack, frames: Math.round(LENGTH * FPS), fps: FPS, shots, stage: (i: number) => { look(shots[i], 500, VIEW.crowdY, VIEW.fit, H / 2); $('#labels').hidden = true; $('.hud').hidden = true; $('#end').hidden = true; app.render(); } } });

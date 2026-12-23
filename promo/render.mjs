@@ -5,6 +5,7 @@
  *   node promo/render.mjs out.mp4              the whole video (needs ffmpeg and Chrome)
  *   node promo/render.mjs stills/ 0 45 120     only these frames, as pictures
  *
+ * Add --wide for the 1920x1080 version. The usual size is 1080x1920.
  * CHROME sets the browser to use.
  */
 import { spawnSync } from 'node:child_process';
@@ -19,7 +20,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(process.env.PROMO_MODULES ? resolve(process.env.PROMO_MODULES, 'x.js') : import.meta.url);
 const { chromium } = require('playwright-core');
 const fonts = dirname(require.resolve('@fontsource/nunito/package.json'));
-const [out, ...only] = process.argv.slice(2);
+const wide = process.argv.includes('--wide');
+const [out, ...only] = process.argv.slice(2).filter(a => a !== '--wide');
 const WORKERS = 4;
 
 const server = await createServer({
@@ -42,10 +44,10 @@ const browser = await chromium.launch({
 });
 
 async function openPage() {
-  const page = await browser.newPage({ viewport: { width: 432, height: 768 }, deviceScaleFactor: 2.5 });
+  const page = await browser.newPage({ viewport: wide ? { width: 768, height: 432 } : { width: 432, height: 768 }, deviceScaleFactor: 2.5 });
   page.on('pageerror', e => console.error(e));
   page.on('console', m => { if (m.type() === 'error') console.error(m.text()); });
-  await page.goto('http://localhost:5199/promo/index.html');
+  await page.goto('http://localhost:5199/promo/index.html' + (wide ? '?wide' : ''));
   await page.waitForFunction(() => window.promo, null, { timeout: 120000 });
   return page;
 }
