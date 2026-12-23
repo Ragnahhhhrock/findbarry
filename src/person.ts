@@ -20,6 +20,7 @@ export interface Look {
   glasses: boolean;
   bag: number | null;
   balloon: number | null;
+  drum?: number;
 }
 
 export function barryLook(p: Palette): Look {
@@ -49,10 +50,30 @@ export function randomLook(rng: Rng, p: Palette): Look {
   };
 }
 
-/** Shares one or two of Barry's three features (hat, jumper, moustache), never all three. */
-export function lookalikeLook(rng: Rng, p: Palette): Look {
+export type Swap = 'hat' | 'top';
+
+/** Barry with one item changed. The moustache and the other item always stay. */
+export function disguisedLook(rng: Rng, p: Palette, swap: Swap): Look {
+  const look = barryLook(p);
+  if (swap === 'top') look.top = pick(rng, p.clothes);
+  else {
+    look.hat = pick<Hat>(rng, ['cap', 'beanie', 'none']);
+    look.hatColor = pick(rng, p.clothes);
+    look.hair = 'short';
+  }
+  look.glasses = rng() < 0.5;
+  look.bag = rng() < 0.5 ? pick(rng, p.clothes) : null;
+  return look;
+}
+
+/**
+ * Shares some of Barry's three features (hat, jumper, moustache), never all three.
+ * While Barry is disguised, a moustache with his hat or his jumper is what gives
+ * him away, so nobody else may have either pair.
+ */
+export function lookalikeLook(rng: Rng, p: Palette, barryDisguised: boolean): Look {
   const look = randomLook(rng, p);
-  const traits = pick(rng, ['hat', 'top', 'moustache', 'hat+moustache', 'top+moustache']);
+  const traits = pick(rng, barryDisguised ? ['hat', 'top', 'moustache', 'moustache'] : ['hat', 'top', 'moustache', 'hat+moustache', 'top+moustache']);
   if (traits.includes('hat')) { look.hat = 'bucket'; look.hatColor = p.barryHat; look.hair = 'none'; }
   if (traits.includes('top')) { look.top = p.barryTop; look.dress = false; }
   if (traits.includes('moustache')) { look.moustache = true; look.beard = false; look.dress = false; }
@@ -69,7 +90,15 @@ export function fakeLook(rng: Rng, p: Palette): Look {
   return look;
 }
 
-export type Role = 'crowd' | 'lookalike' | 'fake' | 'barry';
+/** A member of the marching band: matching hats and tops, so they read as one group. */
+export function bandLook(rng: Rng, p: Palette): Look {
+  return {
+    skin: pick(rng, SKINS), hair: 'short', hairColor: pick(rng, HAIR), hat: 'beanie', hatColor: p.accent, top: p.paper,
+    legs: p.accent, dress: false, moustache: false, beard: false, glasses: false, bag: null, balloon: null, drum: p.accent,
+  };
+}
+
+export type Role = 'crowd' | 'lookalike' | 'fake' | 'barry' | 'band';
 
 export class Person extends Container {
   tx = 0;
@@ -78,6 +107,8 @@ export class Person extends Container {
   speed = 22;
   boost = 0;
   shake = 0;
+  /** Set for the band, who march straight across at this velocity. */
+  march: { x: number; y: number } | null = null;
   private phase = 0;
   private walking = false;
   private parts: Partial<Record<Part, Sprite>> = {};
@@ -99,6 +130,7 @@ export class Person extends Container {
     this.add(l.dress ? 'dressShade' : 'torsoShade');
     if (l.bag !== null) this.add('backpack', l.bag);
     if (l.hair === 'bun') this.add('bun', l.hairColor);
+    if (l.drum !== undefined) { this.add('drum', l.drum); this.add('drumTop'); }
     this.add('head', l.skin);
     if (l.beard) this.add('beard', l.hairColor);
     this.add('eyes');
@@ -125,7 +157,7 @@ export class Person extends Container {
     this.back = back;
     this.scale.x = dir;
     const show = (part: Part, on: boolean) => { const s = this.parts[part]; if (s) s.visible = on; };
-    for (const p of ['eyes', 'glasses', 'moustache', 'beard', 'hairShort', 'cap', 'bagSide'] as Part[]) show(p, !back);
+    for (const p of ['eyes', 'glasses', 'moustache', 'beard', 'hairShort', 'cap', 'bagSide', 'drum', 'drumTop'] as Part[]) show(p, !back);
     for (const p of ['hairBack', 'capBack', 'backpack'] as Part[]) show(p, back);
   }
 

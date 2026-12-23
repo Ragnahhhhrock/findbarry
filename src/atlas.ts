@@ -54,7 +54,8 @@ const PARTS = {
   backpack: c => fillRound(c, -5.8, -26.5, 11.6, 13, 3.4),
   bagSide: c => fillRound(c, -11.6, -26, 7, 12.5, 3),
   balloon: c => { c.strokeStyle = 'rgba(45,49,66,.6)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(8.6, -15); c.lineTo(10.6, -56); c.stroke(); dot(c, 10.6, -63, 6.6, 7.8); poly(c, [9, -54, 12.2, -54, 10.6, -57]); },
-  ball: c => dot(c, 0, -4, 4),
+  drum: c => { fillRound(c, -3.5, -20, 13, 8, 1.5); dot(c, 3, -12, 6.5, 2.2); },
+  drumTop: c => { c.fillStyle = '#fff8ea'; dot(c, 3, -20, 6.5, 2.4); },
 } satisfies Record<string, Draw>;
 
 export type Part = keyof typeof PARTS;

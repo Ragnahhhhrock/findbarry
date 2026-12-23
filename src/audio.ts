@@ -145,7 +145,7 @@ export class GameAudio {
     s.start(t, Math.random() * 0.7, len + 0.05);
   }
 
-  play(name: 'click' | 'wrong' | 'found' | 'lost' | 'tick' | 'go' | 'birds') {
+  play(name: 'click' | 'wrong' | 'found' | 'lost' | 'tick' | 'go' | 'birds' | 'balloons' | 'band') {
     if (!this.ctx || !this.soundOn) return;
     const t = this.ctx.currentTime + 0.005, out = this.sfx;
     const notes = (list: number[], gap: number, len: number, type: OscillatorType = 'triangle') =>
@@ -157,6 +157,11 @@ export class GameAudio {
       case 'wrong': notes([50, 45], 0.1, 0.22); break;
       case 'found': notes([72, 76, 79, 84, 88], 0.085, 0.42); break;
       case 'lost': notes([64, 60, 57, 52], 0.17, 0.4); break;
+      case 'balloons': notes([67, 71, 74, 78, 81], 0.12, 0.3, 'sine'); break;
+      case 'band':
+        for (let i = 0; i < 16; i++) this.hit(t + i * 0.14, 1700, 0.08, i % 4 === 0 ? 0.6 : 0.3, out);
+        notes([72, 72, 76, 79, 76, 79, 84], 0.28, 0.24);
+        break;
       case 'birds': for (let i = 0; i < 12; i++) this.hit(t + i * 0.09, 1200 + Math.random() * 900, 0.07, 0.3, out); break;
     }
   }

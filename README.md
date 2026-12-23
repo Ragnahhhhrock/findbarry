@@ -6,7 +6,12 @@ Part of [30 Products 30 Days](https://30products30days.com).
 
 ## Status
 
-Playable prototype: one scene (the park) over three rounds of rising difficulty.
+Playable prototype: one scene (the park) over eight rounds, from 40 people to 400.
+Two of the rounds have several real Barrys, and all of them must be found.
+
+The spotting rule: Barry has a yellow bucket hat, a teal jumper and a moustache. Nobody else has all three.
+When he is in disguise he changes the hat or the jumper, and keeps the moustache and the other item. In those
+rounds nobody else pairs a moustache with either one.
 
 ## Run it
 
@@ -18,14 +23,17 @@ npm run dev
 `npm run build` type-checks and writes the site to `dist/`.
 `npm run deploy` publishes to Cloudflare at findbarry.30products30days.com, and needs a signed-in Wrangler.
 
+Google Analytics needs `VITE_GA_ID` in `.env.production.local` (see `.env.example`). It only runs on the live site.
+
 ## Where things are
 
 | File | What it holds |
 |---|---|
 | `src/levels.ts` | Difficulty settings for each round |
-| `src/palettes.ts` | The three colour palettes |
+| `src/palettes.ts` | The Picnic colour palette |
 | `src/park.ts` | The park scene and the isometric drawing helpers |
-| `src/person.ts` | Character looks, including lookalikes and fake Barrys |
-| `src/world.ts` | Crowd movement, ducks and birds |
+| `src/person.ts` | Character looks, including lookalikes, fakes and disguises |
+| `src/world.ts` | Crowd movement, animals and distractions |
 | `src/camera.ts` | Pinch, pan, wheel zoom and taps |
+| `src/analytics.ts` | Google Analytics loader and game events |
 | `src/audio.ts` | Generated lo-fi music and sound effects |

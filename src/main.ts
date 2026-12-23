@@ -1,20 +1,25 @@
 import './style.css';
-import { Application, Graphics } from 'pixi.js';
+import { Application } from 'pixi.js';
+import { startAnalytics, track } from './analytics';
 import { buildAtlas } from './atlas';
 import { GameAudio } from './audio';
 import { Camera } from './camera';
 import { LEVELS, WRONG_TAP_PENALTY } from './levels';
-import { css, PALETTES } from './palettes';
+import { css, PICNIC as palette } from './palettes';
 import { barryLook, Person } from './person';
 import { mulberry32 } from './rng';
 import { World } from './world';
+
+/** Named for the number of rounds, so times from shorter versions aren't compared. */
+const COFFEE_URL = 'https://donate.stripe.com/14A6oz9ihfcxaFiauMaAw0u';
+const BEST_KEY = `fb-best-${LEVELS.length}`;
 
 type State = 'menu' | 'briefing' | 'playing' | 'paused' | 'won' | 'lost';
 
 const stage = document.getElementById('stage')!;
 const ui = document.getElementById('ui')!;
 const app = new Application();
-await app.init({ resizeTo: window, antialias: true, autoDensity: true, resolution: Math.min(window.devicePixelRatio || 1, 2), background: PALETTES[0].ground });
+await app.init({ resizeTo: window, antialias: true, autoDensity: true, resolution: Math.min(window.devicePixelRatio || 1, 2), background: palette.ground });
 stage.appendChild(app.canvas);
 
 const atlas = buildAtlas();
@@ -24,18 +29,19 @@ const camera = new Camera(stage);
 const stored = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const store = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* storage blocked */ } };
 
-let palette = PALETTES.find(p => p.id === stored('fb-palette')) ?? PALETTES[0];
 let state: State = 'menu';
 let levelIndex = 0;
 let timeLeft = 0;
 let total = 0;
 let lastTick = 0;
 let world: World;
-let marker: Graphics | null = null;
+let foundBefore = 0;
+const thanked = new URLSearchParams(location.search).get('thanks') === 'coffee';
 
 ui.innerHTML = `
   <div class="hud" hidden>
     <div class="wanted" role="img" aria-label="You are looking for Barry"></div>
+    <div class="count" role="status" hidden></div>
     <div class="clock" role="timer"><div class="bar"></div><div class="time"></div></div>
     <button data-act="pause" aria-label="Pause"><svg width="18" height="18" fill="currentColor"><rect x="2" y="1" width="5" height="16" rx="1.5"/><rect x="11" y="1" width="5" height="16" rx="1.5"/></svg></button>
   </div>
@@ -43,7 +49,7 @@ ui.innerHTML = `
   <div class="toast" role="status"></div>
   <div class="screen"><div class="card"></div></div>`;
 const $ = <T extends HTMLElement>(sel: string) => ui.querySelector<T>(sel)!;
-const hud = $('.hud'), zoom = $('.zoom'), clock = $('.clock'), bar = $('.bar'), timeText = $('.time');
+const hud = $('.hud'), zoom = $('.zoom'), clock = $('.clock'), bar = $('.bar'), timeText = $('.time'), count = $('.count');
 const toast = $('.toast'), screen = $('.screen'), card = $('.card');
 
 function portrait(): HTMLCanvasElement {
@@ -73,13 +79,19 @@ function trim(source: HTMLCanvasElement): HTMLCanvasElement {
 }
 
 function buildWorld() {
-  marker = null;
   if (world) { app.stage.removeChild(world); world.destroy({ children: true }); }
   world = new World(atlas, palette, LEVELS[levelIndex], mulberry32((Math.random() * 2 ** 32) >>> 0));
-  world.onFlock = () => { if (state === 'playing') audio.play('birds'); };
+  world.onDistraction = kind => { if (state === 'playing') audio.play(kind); };
   app.stage.addChild(world);
   camera.target = world;
   camera.fit();
+}
+
+function showCount() {
+  const all = world.barrys.length;
+  count.hidden = all === 1;
+  count.textContent = `${all - world.missing.length}/${all}`;
+  count.setAttribute('aria-label', `${all - world.missing.length} of ${all} Barrys found`);
 }
 
 function applyPalette() {
@@ -104,6 +116,10 @@ function setState(next: State) {
   if (next !== 'playing') renderCard();
 }
 
+const trait = (name: string, swapped: boolean) => swapped ? `<span class="swapped"><s>${name}</s></span>` : `<span>${name}</span>`;
+
+const coffee = (from: string) => `<a class="button" data-coffee="${from}" href="${COFFEE_URL}" target="_blank" rel="noopener">Buy Barry a coffee $5</a>`;
+
 const toggles = () => `<div class="row">
   <button data-act="music" aria-pressed="${audio.musicOn}">Music ${audio.musicOn ? 'on' : 'off'}</button>
   <button data-act="sound" aria-pressed="${audio.soundOn}">Sounds ${audio.soundOn ? 'on' : 'off'}</button></div>`;
@@ -111,24 +127,24 @@ const toggles = () => `<div class="row">
 function renderCard() {
   const level = LEVELS[levelIndex];
   const last = levelIndex === LEVELS.length - 1;
-  const best = Number(stored('fb-best'));
+  const best = Number(stored(BEST_KEY));
   const html: Record<Exclude<State, 'playing'>, () => string> = {
-    menu: () => `<div data-portrait></div><h1>Find Barry</h1><p>He's in the crowd somewhere. Spot him before time runs out.</p>
+    menu: () => `<div data-portrait></div><h1>Find Barry</h1><p>${thanked ? 'Barry says thanks for the coffee! Now, where did he go?' : "He's in the crowd somewhere. Spot him before time runs out."}</p>
       <button class="primary" data-act="start">Play</button>
       ${best ? `<p class="small">Best run: ${best.toFixed(1)}s</p>` : ''}
-      <div class="row palettes">${PALETTES.map(p => `<button data-palette="${p.id}" aria-pressed="${p === palette}"><span class="swatch">${[p.ground, p.leaf[0], p.accent, p.barryHat].map(c => `<i style="background:${css(c)}"></i>`).join('')}</span>${p.name}</button>`).join('')}</div>
       ${toggles()}
-      <p class="small"><a href="https://30products30days.com" target="_blank" rel="noopener">Part of 30 Products 30 Days</a></p>`,
+      ${coffee('menu')}
+      <p class="small"><a href="https://30products30days.com" target="_blank" rel="noopener">Part of 30 Products 30 Days</a> · <a href="/privacy">Privacy</a></p>`,
     briefing: () => `<p class="small">Round ${levelIndex + 1} of ${LEVELS.length}</p><h2>${level.title}</h2><div data-portrait></div>
-      <div class="traits"><span>Yellow bucket hat</span><span>Teal jumper</span><span>Moustache</span></div>
-      <p>${level.hint}</p><p class="small">${level.people} people, ${level.seconds} seconds. A wrong tap costs ${WRONG_TAP_PENALTY} seconds.</p>
+      <div class="traits">${trait('Yellow bucket hat', world.swap === 'hat')}${trait('Teal jumper', world.swap === 'top')}${trait('Moustache', false)}</div>
+      <p>${level.hint}${world.swap ? ` He's changed his ${world.swap === 'hat' ? 'hat' : 'jumper'}, but kept the rest.` : ''}</p><p class="small">${level.people} people, ${level.seconds} seconds. A wrong tap costs ${WRONG_TAP_PENALTY} seconds.</p>
       <button class="primary" data-act="go">Go</button>`,
     paused: () => `<h2>Paused</h2><p class="small">Round ${levelIndex + 1}, ${Math.ceil(timeLeft)} seconds left</p>
       <button class="primary" data-act="resume">Resume</button>${toggles()}<button data-act="quit">Quit to menu</button>`,
-    won: () => `<h2>${last ? 'You found every Barry!' : 'Found him!'}</h2>
+    won: () => `<h2>${last ? 'You found every Barry!' : level.barrys === 1 ? 'Found him!' : level.barrys === 2 ? 'Found them both!' : `Found all ${level.barrys}!`}</h2>
       <p>${(level.seconds - timeLeft).toFixed(1)}s this round${last ? `, ${total.toFixed(1)}s in all` : ''}</p>
-      ${last ? '<button class="primary" data-act="quit">Back to menu</button>' : '<button class="primary" data-act="next">Next round</button><button data-act="quit">Quit to menu</button>'}`,
-    lost: () => `<h2>Time's up</h2><p>Barry was right there.</p>
+      ${last ? `<button class="primary" data-act="menu">Back to menu</button>${coffee('finish')}` : '<button class="primary" data-act="next">Next round</button><button data-act="quit">Quit to menu</button>'}`,
+    lost: () => `<h2>Time's up</h2><p>${level.barrys === 1 ? 'Barry was right there.' : `You found ${foundBefore} of ${level.barrys} Barrys.`}</p>
       <button class="primary" data-act="retry">Try again</button><button data-act="quit">Quit to menu</button>`,
   };
   card.innerHTML = html[state as Exclude<State, 'playing'>]();
@@ -149,21 +165,23 @@ function brief(index: number) {
   setState('briefing');
 }
 
-function finish(won: boolean) {
+function finish(won: boolean, last = world.missing[0]) {
   const level = LEVELS[levelIndex];
+  foundBefore = level.barrys - world.missing.length;
   if (won) {
     // Wrong-tap penalties count towards the run, because they come off the clock.
     total += level.seconds - timeLeft;
     if (levelIndex === LEVELS.length - 1) {
-      const best = Number(stored('fb-best'));
-      if (!best || total < best) store('fb-best', total.toFixed(1));
+      const best = Number(stored(BEST_KEY));
+      if (!best || total < best) store(BEST_KEY, total.toFixed(1));
+      track('game_complete', { total_seconds: Math.round(total) });
     }
   }
   audio.play(won ? 'found' : 'lost');
   toast.classList.remove('show');
-  marker = new Graphics().ellipse(0, 0, 24, 12).stroke({ color: palette.paper, width: 4 });
-  world.addChildAt(marker, 1);
-  camera.flyTo(world.barry.x, world.barry.y + 45, 1.9);
+  track(won ? 'round_won' : 'round_lost', { ...round(), seconds_used: Math.round(level.seconds - timeLeft), found: foundBefore });
+  for (const barry of world.missing) world.ring(barry);
+  camera.flyTo(last.x, last.y + 45, 1.9);
   setState(won ? 'won' : 'lost');
 }
 
@@ -171,48 +189,58 @@ camera.onTap = (x, y) => {
   if (state !== 'playing') return;
   const person = world.personAt(x, y, 14 / camera.scale);
   if (!person) return;
-  if (person === world.barry) { finish(true); return; }
+  if (world.isFound(person)) return;
+  if (person.role === 'barry') {
+    world.ring(person);
+    showCount();
+    const left = world.missing.length;
+    track('barry_found', { ...round(), left, seconds_used: Math.round(LEVELS[levelIndex].seconds - timeLeft) });
+    if (!left) { finish(true, person); return; }
+    audio.play('found');
+    showToast(`Found one! ${left} to go.`);
+    return;
+  }
   person.shake = 0.45;
   timeLeft = Math.max(0, timeLeft - WRONG_TAP_PENALTY);
+  track('wrong_tap', { ...round(), tapped: person.role });
   audio.play('wrong');
-  showToast(`${person.role === 'fake' ? 'Fake Barry!' : 'Not Barry.'} −${WRONG_TAP_PENALTY}s`);
+  showToast(`${person.role === 'fake' ? 'Fake Barry!' : person.role === 'band' ? 'Just the band.' : 'Not Barry.'} −${WRONG_TAP_PENALTY}s`);
   clock.classList.remove('hit');
   void clock.offsetWidth;
   clock.classList.add('hit');
 };
 
-function quit() {
+const round = () => ({ round: levelIndex + 1, round_name: LEVELS[levelIndex].title });
+
+function menu() {
   levelIndex = 0; total = 0;
   buildWorld();
   setState('menu');
 }
 
 const actions: Record<string, () => void> = {
-  start: () => { total = 0; brief(0); },
-  go: () => { timeLeft = LEVELS[levelIndex].seconds; lastTick = 0; camera.fit(); setState('playing'); audio.play('go'); },
+  start: () => { total = 0; track('game_start'); brief(0); },
+  go: () => { timeLeft = LEVELS[levelIndex].seconds; lastTick = 0; camera.fit(); showCount(); setState('playing'); audio.play('go'); track('round_start', round()); },
   next: () => brief(levelIndex + 1),
-  retry: () => brief(levelIndex),
+  retry: () => { track('round_retry', round()); brief(levelIndex); },
   pause: () => setState('paused'),
   resume: () => setState('playing'),
-  quit,
-  music: () => { audio.toggleMusic(); renderCard(); },
-  sound: () => { audio.toggleSound(); renderCard(); },
+  quit: () => { track('game_quit', { ...round(), from: state }); menu(); },
+  menu,
+  music: () => { audio.toggleMusic(); track('music_toggle', { on: audio.musicOn }); renderCard(); },
+  sound: () => { audio.toggleSound(); track('sound_toggle', { on: audio.soundOn }); renderCard(); },
   zoomin: () => camera.zoomBy(1.5),
   zoomout: () => camera.zoomBy(1 / 1.5),
 };
 
 ui.addEventListener('click', e => {
+  const link = (e.target as Element).closest<HTMLElement>('[data-coffee]');
+  if (link) track('coffee_click', { from: link.dataset.coffee! });
   const button = (e.target as Element).closest<HTMLElement>('button');
   if (!button) return;
   audio.unlock();
-  const { act, palette: id } = button.dataset;
-  if (id) {
-    palette = PALETTES.find(p => p.id === id)!;
-    store('fb-palette', id);
-    applyPalette();
-    buildWorld();
-    renderCard();
-  } else if (act) actions[act]();
+  const { act } = button.dataset;
+  if (act) actions[act]();
   if (act !== 'go') audio.play('click');
 });
 
@@ -244,15 +272,17 @@ app.ticker.add(({ deltaMS }) => {
     bar.style.transform = `scaleX(${timeLeft / LEVELS[levelIndex].seconds})`;
     clock.classList.toggle('low', seconds <= 10);
   }
-  if (marker) {
-    marker.position.copyFrom(world.barry.position);
-    marker.scale.set(1 + 0.15 * Math.sin(performance.now() / 160));
-  }
+  world.pulseRings(performance.now() / 1000);
   camera.update(dt);
 });
 
 applyPalette();
 buildWorld();
 setState('menu');
+startAnalytics();
+if (thanked) {
+  track('coffee_return');
+  history.replaceState(null, '', location.pathname);
+}
 
 if (import.meta.env.DEV) Object.assign(window, { fb: { get world() { return world; }, camera, get state() { return state; }, get timeLeft() { return timeLeft; }, set timeLeft(v: number) { timeLeft = v; }, brief, app } });
