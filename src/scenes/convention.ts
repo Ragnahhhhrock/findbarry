@@ -2,7 +2,7 @@ import { Graphics, Text } from 'pixi.js';
 import { PICNIC, shade } from '../palettes';
 import { costumeLook } from '../person';
 import { pick, range } from '../rng';
-import { block, column, corner, Kit, leftPanel, rightPanel, type SceneDef, tile } from './kit';
+import { block, Burst, column, corner, Kit, leftPanel, rightPanel, type SceneDef, throwConfetti, tile } from './kit';
 
 const LEAN = Math.atan(0.5);
 
@@ -14,6 +14,7 @@ export const convention: SceneDef = {
   },
   hat: 'Yellow bucket hat',
   top: 'Teal jumper',
+  sound: 'confetti',
   crowd: costumeLook,
   build(p) {
     const kit = new Kit(p, 91);
@@ -107,30 +108,10 @@ export const convention: SceneDef = {
       if (k++ % 3) plant(x, y); else booth(x, y, pick(rng, colors), ...(goods[k % 3 === 1 ? 0 : 2] as [string, 'hats']));
     }, aisle);
 
-    const paper: { q: Graphics; vx: number; vy: number; floor: number; spin: number; life: number }[] = [];
+    const confetti = new Burst();
     return kit.scene({
-      update(dt) {
-        for (let i = paper.length - 1; i >= 0; i--) {
-          const c = paper[i];
-          c.life -= dt;
-          if (c.life <= 0) { c.q.destroy(); paper.splice(i, 1); continue; }
-          if (c.q.y < c.floor || c.vy < 0) {
-            c.vy = Math.min(75, c.vy + 420 * dt);
-            c.q.x += c.vx * dt; c.q.y += c.vy * dt; c.vx *= 1 - dt;
-            c.q.rotation += c.spin * dt;
-            c.q.scale.y = Math.sin(c.life * 7 + c.spin);
-          }
-          c.q.alpha = Math.min(1, c.life);
-        }
-      },
-      event(_kind, host) {
-        for (const [x, y] of [[500, 700], [220, 1240], [800, 1360]]) for (let i = 0; i < 60; i++) {
-          const q = new Graphics().rect(-4, -2.6, 8, 5.2).fill(pick(host.rng, [p.accent, p.paper, p.clothes[4], p.clothes[2], p.clothes[3]]));
-          q.position.set(x, y);
-          host.sky.addChild(q);
-          paper.push({ q, vx: range(host.rng, -260, 260), vy: range(host.rng, -430, -160), floor: y + range(host.rng, -40, 330), spin: range(host.rng, -6, 6), life: range(host.rng, 4.5, 7) });
-        }
-      },
+      update(dt) { confetti.update(dt); },
+      event(host) { for (const [x, y] of [[500, 700], [220, 1240], [800, 1360]]) throwConfetti(confetti, host, p, x, y); },
     });
   },
 };

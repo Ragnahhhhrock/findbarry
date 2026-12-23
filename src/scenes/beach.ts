@@ -17,6 +17,7 @@ export const beach: SceneDef = {
   },
   hat: 'Yellow bucket hat',
   top: 'Teal jumper',
+  sound: 'wave',
   dress(look, rng, p) {
     if (look.dress) return look;
     const swim = { ...look };
@@ -154,7 +155,7 @@ export const beach: SceneDef = {
         sea.position.set(-slide, -slide / 2);
         for (const f of floats) f.q.y = f.y + Math.sin(time * 1.6 + f.phase) * 2.2;
       },
-      event(_kind, host) {
+      event(host) {
         wave = 0;
         for (const person of host.people) {
           const gap = -depth(person.x, person.y);

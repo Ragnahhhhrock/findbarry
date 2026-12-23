@@ -115,7 +115,7 @@ function trim(source: HTMLCanvasElement): HTMLCanvasElement {
 function buildWorld(level = LEVELS[levelIndex]) {
   if (world) { app.stage.removeChild(world); world.destroy({ children: true }); }
   world = new World(atlas, SCENES[level.scene], level, mulberry32((Math.random() * 2 ** 32) >>> 0));
-  world.onDistraction = kind => { if (state === 'playing') audio.play(kind); };
+  world.onDistraction = kind => { if (state === 'playing') audio.play(kind === 'own' ? SCENES[level.scene].sound : kind); };
   app.stage.addChild(world);
   if (palette !== scene().palette) { palette = scene().palette; applyPalette(); }
   $('.wanted').replaceChildren(portrait());

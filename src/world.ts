@@ -121,7 +121,7 @@ export class World extends Container implements Host {
   }
 
   private clear(from: { x: number; y: number }, sx: number, sy: number, dist: number) {
-    for (let d = 12; d <= dist + 11; d += 12) {
+    for (let d = 6; d < dist + 6; d += 6) {
       const t = Math.min(d, dist);
       if (this.blocked(from.x + sx * t, from.y + sy * t / 2)) return false;
     }
@@ -232,7 +232,7 @@ export class World extends Container implements Host {
     if (kind === 'birds') this.launchFlock();
     else if (kind === 'balloons') this.releaseBalloons();
     else if (kind === 'band') this.startBand();
-    else this.scene.event?.(kind, this);
+    else this.scene.event?.(this);
     if (this.level.barryRuns) for (const b of this.missing) { b.boost = 4.5; b.wait = 0.01; }
     this.onDistraction(kind);
   }

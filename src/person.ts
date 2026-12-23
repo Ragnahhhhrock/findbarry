@@ -3,7 +3,8 @@ import { type Atlas, type Part, PART_ANCHOR } from './atlas';
 import { HAIR, MOUSTACHE, type Palette, SKINS } from './palettes';
 import { pick, type Rng } from './rng';
 
-export type Hat = 'none' | 'bucket' | 'cap' | 'beanie' | 'wreath' | 'helmet';
+export type Hat = 'none' | 'bucket' | 'cap' | 'beanie' | 'wreath' | 'helmet'
+  | 'hood' | 'cowboy' | 'boater' | 'hardhat' | 'headband' | 'visor' | 'bandana' | 'headdress' | 'fur' | 'dome' | 'horned' | 'santa';
 export type Hair = 'none' | 'short' | 'long' | 'puff' | 'bun';
 
 export interface Look {
@@ -26,6 +27,12 @@ export interface Look {
   sash?: boolean;
   suitcase?: number;
   glow?: number;
+  goggles?: boolean;
+  mask?: number;
+  skis?: number;
+  scarf?: number;
+  umbrella?: number;
+  skates?: boolean;
 }
 
 export function barryLook(p: Palette): Look {
@@ -126,6 +133,10 @@ export class Person extends Container {
   speed = 22;
   boost = 0;
   shake = 0;
+  /** Seconds of jumping for joy left. */
+  cheer = 0;
+  /** Height above the ground. */
+  lift = 0;
   /** Set for the band, who march straight across at this velocity. */
   march: { x: number; y: number } | null = null;
   private phase = 0;
@@ -138,6 +149,8 @@ export class Person extends Container {
     const l = look;
     const shirt = l.top;
     this.add('shadow');
+    if (l.umbrella !== undefined) this.add('umbrella', l.umbrella);
+    if (l.skis !== undefined) this.add('skis', l.skis);
     if (l.bag !== null) this.add('bagSide', l.bag);
     if (l.hair === 'long') this.add('hairLong', l.hairColor);
     if (l.hair === 'puff') this.add('hairPuff', l.hairColor);
@@ -150,6 +163,8 @@ export class Person extends Container {
     if (l.glow !== undefined) this.add('glow', l.glow);
     this.add(l.dress ? 'dress' : 'torso', shirt);
     if (l.sash) this.add('sash');
+    if (l.skates) this.add('skates');
+    if (l.scarf !== undefined) this.add('scarf', l.scarf);
     this.add(l.dress ? 'dressShade' : 'torsoShade');
     if (l.bag !== null) this.add('backpack', l.bag);
     if (l.hair === 'bun') this.add('bun', l.hairColor);
@@ -158,11 +173,17 @@ export class Person extends Container {
     if (l.beard) this.add('beard', l.hairColor);
     this.add('eyes');
     if (l.glasses) this.add('glasses');
+    if (l.goggles) this.add('goggles');
+    if (l.mask !== undefined) this.add('mask', l.mask);
     if (l.moustache) this.add('moustache', MOUSTACHE);
     if (l.hair !== 'none') { this.add('hairShort', l.hairColor); this.add('hairBack', l.hairColor); }
     if (l.hat === 'bucket') { this.add('bucket', l.hatColor); this.add('bucketShade'); }
     if (l.hat === 'cap') { this.add('cap', l.hatColor); this.add('capBack', l.hatColor); }
-    if (l.hat === 'beanie' || l.hat === 'wreath' || l.hat === 'helmet') this.add(l.hat, l.hatColor);
+    if (l.hat !== 'none' && l.hat !== 'bucket' && l.hat !== 'cap') this.add(l.hat, l.hatColor);
+    if (l.hat === 'boater') this.add('hatBand');
+    if (l.hat === 'headdress') this.add('headdressLines');
+    if (l.hat === 'horned') this.add('horns');
+    if (l.hat === 'santa') this.add('trim');
     if (l.balloon !== null) this.add('balloon', l.balloon);
     this.face(1, false);
   }
@@ -180,7 +201,7 @@ export class Person extends Container {
     this.back = back;
     this.scale.x = dir;
     const show = (part: Part, on: boolean) => { const s = this.parts[part]; if (s) s.visible = on; };
-    for (const p of ['eyes', 'glasses', 'moustache', 'beard', 'hairShort', 'cap', 'bagSide', 'drum', 'drumTop'] as Part[]) show(p, !back);
+    for (const p of ['eyes', 'glasses', 'moustache', 'beard', 'hairShort', 'cap', 'goggles', 'mask', 'bagSide', 'drum', 'drumTop'] as Part[]) show(p, !back);
     for (const p of ['hairBack', 'capBack', 'backpack'] as Part[]) show(p, back);
   }
 
@@ -193,11 +214,14 @@ export class Person extends Container {
     const s = Math.sin(this.phase);
     const amp = this.walking ? 1 : 0;
     const p = this.parts;
-    p.legL!.y = -Math.max(0, s) * 3 * amp;
-    p.legR!.y = -Math.max(0, -s) * 3 * amp;
-    p.armL!.y = s * 1.4 * amp;
-    p.armR!.y = -s * 1.4 * amp;
-    const bob = this.walking ? -Math.abs(Math.cos(this.phase)) * 1.1 : s * 0.25;
+    if (this.cheer > 0) this.cheer -= dt;
+    const up = this.lift + (this.cheer > 0 ? Math.abs(Math.sin(this.cheer * 8 + this.speed)) * 10 : 0);
+    p.legL!.y = -Math.max(0, s) * 3 * amp - up;
+    p.legR!.y = -Math.max(0, -s) * 3 * amp - up;
+    p.armL!.y = s * 1.4 * amp - up - (this.cheer > 0 ? 7 : 0);
+    p.armR!.y = -s * 1.4 * amp - up - (this.cheer > 0 ? 7 : 0);
+    if (p.suitcase) p.suitcase.y = -up;
+    const bob = -up + (this.walking ? -Math.abs(Math.cos(this.phase)) * 1.1 : s * 0.25);
     for (const child of this.children) {
       if (child === p.shadow || child === p.legL || child === p.legR || child === p.armL || child === p.armR || child === p.suitcase) continue;
       child.y = bob;

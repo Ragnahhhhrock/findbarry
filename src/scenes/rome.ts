@@ -16,6 +16,7 @@ export const rome: SceneDef = {
   },
   hat: 'Yellow laurel wreath',
   top: 'Teal toga',
+  sound: 'chariots',
   dress: look => ({
     ...look, dress: true, sash: true, glasses: false, bag: null, balloon: null,
     hat: look.hat === 'bucket' ? 'wreath' : look.hat === 'none' ? 'none' : 'helmet',

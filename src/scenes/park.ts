@@ -8,6 +8,7 @@ export const park: SceneDef = {
   palette: PICNIC,
   hat: 'Yellow bucket hat',
   top: 'Teal jumper',
+  sound: 'birds',
   build,
 };
 

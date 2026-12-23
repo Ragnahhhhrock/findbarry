@@ -21,6 +21,7 @@ export const station: SceneDef = {
   },
   hat: 'Yellow bucket hat',
   top: 'Teal jumper',
+  sound: 'train',
   dress: (look, rng, p) => rng() > 0.74 ? { ...look, bag: null, balloon: null, suitcase: pick(rng, p.clothes) } : { ...look, balloon: null },
   build(p) {
     const kit = new Kit(p, 33);

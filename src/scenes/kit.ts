@@ -1,6 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
 import type { Atlas } from '../atlas';
-import type { Distraction } from '../levels';
+import type { Sound } from '../audio';
 import { type Palette, shade } from '../palettes';
 import type { Look, Person, Role } from '../person';
 import { mulberry32, range, type Rng } from '../rng';
@@ -42,8 +42,8 @@ export interface Scene {
   /** Suggests where someone might stand, for crowds that gather in one place. */
   spot?: (rng: Rng) => { x: number; y: number };
   update?: (dt: number, host: Host) => void;
-  /** Runs one of the scene's own distractions. */
-  event?: (kind: Distraction, host: Host) => void;
+  /** Runs the scene's own distraction. */
+  event?: (host: Host) => void;
 }
 
 export interface SceneDef {
@@ -52,6 +52,8 @@ export interface SceneDef {
   /** What Barry's hat and top are called here. */
   hat: string;
   top: string;
+  /** Played with the scene's own distraction. */
+  sound: Sound;
   /** Changes an outfit to suit the scene. It must not add a yellow hat, a teal top or a moustache. */
   dress?: (look: Look, rng: Rng, p: Palette) => Look;
   /** Replaces the usual crowd. Everyone it makes counts as a fake Barry. */
@@ -202,6 +204,65 @@ export class Kit {
     });
   }
 
+  crate(x: number, y: number, goods?: number, s = 1) {
+    return this.prop(x, y, 13 * s, 18 * s, q => {
+      block(q, 0, 0, 11 * s, 11 * s, 13 * s, this.p.wood);
+      if (goods === undefined) return;
+      for (const [a, b] of [[-5, -5], [5, -5], [-5, 5], [5, 5], [0, 0]]) q.circle(...corner(0, -14 * s, a * s, b * s), 4 * s).fill(goods);
+    });
+  }
+
+  barrel(x: number, y: number) {
+    return this.prop(x, y, 11, 26, q => {
+      q.ellipse(0, 0, 9, 4.5).fill(shade(this.p.wood, 0.7)).roundRect(-10, -23, 20, 23, 5).fill(this.p.wood).roundRect(0, -23, 10, 23, 5).fill(shade(this.p.wood, 0.85));
+      q.rect(-10, -19, 20, 2.4).rect(-10, -7, 20, 2.4).fill(shade(this.p.wood, 0.55)).ellipse(0, -22, 9, 4).fill(shade(this.p.wood, 1.12));
+    });
+  }
+
+  rock(x: number, y: number, s = 1, color = this.p.stone) {
+    return this.prop(x, y, 17 * s, 20 * s, q => {
+      q.poly([-18, 0, -14, -13, -3, -19, 9, -15, 17, -4, 12, 6, -8, 7].map(n => n * s)).fill(shade(color, 0.84));
+      q.poly([-14, -13, -3, -19, 9, -15, 2, -7].map(n => n * s)).fill(color);
+    });
+  }
+
+  table(x: number, y: number, cloth: number) {
+    return this.prop(x, y, 24, 24, q => {
+      column(q, 0, 0, 3, 18, this.p.ink);
+      q.ellipse(0, -18, 20, 10).fill(shade(cloth, 0.8)).ellipse(0, -21, 20, 10).fill(cloth);
+      q.ellipse(-6, -22, 4, 2).ellipse(7, -20, 4, 2).fill(this.p.paper);
+    });
+  }
+
+  /** An area with a low fence round it. Nobody can walk in. Add what lives there with `sit`. */
+  pen(x: number, y: number, a: number, b: number, floor: number, fence: number) {
+    tile(this.g, x, y, a + 5, b + 5, shade(floor, 0.88));
+    tile(this.g, x, y, a, b, floor);
+    this.obstacles.push({ x, y, r: Math.max(a, b), a: a + 4, b: b + 4, h: 0 });
+    const run = (fx: number, fy: number, tx: number, ty: number) => {
+      const n = Math.max(1, Math.round(Math.abs(tx - fx) / 26));
+      for (let i = 0; i < n; i++) {
+        const q = new Graphics(), dx = (tx - fx) / n, dy = (ty - fy) / n;
+        for (const h of [6, 13]) q.poly([0, -h, dx, dy - h, dx, dy - h - 2.6, 0, -h - 2.6]).fill(shade(fence, 0.9));
+        q.rect(-1.8, -18, 3.6, 19).fill(fence);
+        q.position.set(fx + dx * i, fy + dy * i);
+        q.zIndex = q.y + Math.max(0, dy);
+        this.props.push(q);
+      }
+    };
+    const [l, f, r, t] = [corner(x, y, -a, b), corner(x, y, a, b), corner(x, y, a, -b), corner(x, y, -a, -b)];
+    run(...t, ...l); run(...t, ...r); run(...l, ...f); run(...f, ...r);
+  }
+
+  /** Puts a drawing among the crowd without blocking anyone. */
+  sit<T extends Container>(q: T, x: number, y: number, scale = 1) {
+    q.position.set(x, y);
+    q.scale.set(scale * (q.scale.x < 0 ? -1 : 1), scale);
+    q.zIndex = y;
+    this.props.push(q);
+    return q;
+  }
+
   /** A square stall with a counter and a striped awning. */
   stall(x: number, y: number, color: number, goods: number) {
     return this.prop(x, y, 34, 74, q => {
@@ -213,3 +274,83 @@ export class Kit {
     }, { w: 54 });
   }
 }
+
+interface Piece { q: Graphics; vx: number; vy: number; floor: number; spin: number; life: number; flip: boolean }
+
+/** Small things thrown into the air: confetti, fruit, snow, smoke. */
+export class Burst {
+  private pieces: Piece[] = [];
+
+  throw(host: Host, count: number, make: (i: number) => Graphics, x: number, y: number, o: { spread?: number; up?: number; drop?: [number, number]; life?: [number, number]; flip?: boolean } = {}) {
+    const { spread = 200, up = 300, drop = [0, 120], life = [3, 5], flip = false } = o;
+    for (let i = 0; i < count; i++) {
+      const q = make(i);
+      q.position.set(x, y);
+      host.sky.addChild(q);
+      this.pieces.push({ q, vx: range(host.rng, -spread, spread), vy: range(host.rng, -up, -up * 0.35), floor: y + range(host.rng, ...drop), spin: range(host.rng, -6, 6), life: range(host.rng, ...life), flip });
+    }
+  }
+
+  update(dt: number) {
+    this.pieces = this.pieces.filter(c => {
+      c.life -= dt;
+      if (c.life <= 0) { c.q.destroy(); return false; }
+      if (c.q.y < c.floor || c.vy < 0) {
+        c.vy = c.flip ? Math.min(75, c.vy + 420 * dt) : c.vy + 620 * dt;
+        c.q.x += c.vx * dt; c.q.y += c.vy * dt;
+        c.vx *= 1 - dt;
+        c.q.rotation += c.spin * dt;
+        if (c.flip) c.q.scale.y = Math.sin(c.life * 7 + c.spin);
+      } else if (!c.flip && c.vy > 60) c.vy *= -0.35;
+      c.q.alpha = Math.min(1, c.life);
+      return true;
+    });
+  }
+}
+
+/** Things that cross the scene together along one of the walking axes, then leave. */
+export class Parade {
+  private marchers: { q: Container; back: number; side: number }[] = [];
+  private travelled = Infinity;
+  private phase = 0;
+
+  /** `from` and `to` lie on a line that slopes half as much as it runs. */
+  constructor(private from: [number, number], private to: [number, number], private speed: number, private bounce = 3) {}
+
+  add(q: Container, back: number, side = 0) {
+    q.visible = false;
+    q.scale.x *= Math.sign(this.to[0] - this.from[0]);
+    this.marchers.push({ q, back, side });
+    return q;
+  }
+
+  get containers() { return this.marchers.map(m => m.q); }
+  get running() { return this.travelled < this.length; }
+  private get length() { return Math.abs(this.to[0] - this.from[0]) + Math.max(0, ...this.marchers.map(m => m.back)); }
+
+  start() { this.travelled = 0; }
+
+  update(dt: number) {
+    if (!this.running && this.travelled !== Infinity) { this.travelled = Infinity; for (const m of this.marchers) m.q.visible = false; }
+    if (!this.running) return;
+    this.travelled += this.speed * dt;
+    this.phase += dt * 10;
+    const dir = Math.sign(this.to[0] - this.from[0]), slope = (this.to[1] - this.from[1]) / (this.to[0] - this.from[0]);
+    this.marchers.forEach(({ q, back, side }, i) => {
+      const along = this.travelled - back;
+      q.visible = along > 0 && along < Math.abs(this.to[0] - this.from[0]);
+      const x = this.from[0] + dir * along + side, y = this.from[1] + dir * along * slope - side * slope;
+      q.position.set(x, y - Math.abs(Math.sin(this.phase + i * 1.3)) * this.bounce);
+      q.zIndex = y;
+    });
+  }
+}
+
+export function throwConfetti(burst: Burst, host: Host, p: Palette, x: number, y: number, count = 60) {
+  const colors = [p.accent, p.paper, ...p.clothes.slice(2, 5)];
+  burst.throw(host, count, i => new Graphics().rect(-4, -2.6, 8, 5.2).fill(colors[i % colors.length]), x, y, { spread: 260, up: 430, drop: [-40, 330], life: [4.5, 7], flip: true });
+}
+
+/** An outfit change that swaps Barry's bucket hat, caps and beanies for hats that suit the time or place. */
+export const hats = (bucket: Look['hat'], cap: Look['hat'], beanie: Look['hat']) => (look: Look): Look =>
+  ({ ...look, balloon: null, hat: look.hat === 'bucket' ? bucket : look.hat === 'cap' ? cap : look.hat === 'beanie' ? beanie : look.hat });

@@ -6,7 +6,7 @@ Part of [30 Products 30 Days](https://30products30days.com).
 
 ## Status
 
-Eleven rounds over six places: the park, a beach, a station, Ancient Rome, a night festival and a Barry
+Thirteen rounds, each in a different place: from a park, a zoo and a ski slope to Ancient Rome and a Barry
 convention. Some rounds have several real Barrys, and all of them must be found.
 
 The spotting rule: Barry has a yellow bucket hat, a teal jumper and a moustache (in Ancient Rome, a yellow wreath and a teal toga). Nobody else has all three.

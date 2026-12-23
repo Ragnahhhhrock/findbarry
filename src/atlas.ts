@@ -7,7 +7,7 @@ import { CanvasSource, Rectangle, Texture } from 'pixi.js';
  */
 const LEFT = -18, TOP = -74, WIDTH = 36, HEIGHT = 80;
 const SCALE = 5;
-const COLUMNS = 11;
+const COLUMNS = 12;
 
 type Draw = (c: CanvasRenderingContext2D) => void;
 const INK = '#2d3142';
@@ -66,6 +66,28 @@ const PARTS = {
   sash: c => { c.fillStyle = 'rgba(255,248,234,.55)'; poly(c, [-6.5, -27.5, -2, -28, 8, -11, 9.6, -7, 5, -7]); },
   suitcase: c => { fillRound(c, -17, -14, 8, 13, 1.8); c.fillStyle = SHADE; c.fillRect(-17, -10, 8, 1.4); c.fillStyle = INK; c.fillRect(-14.6, -20, 1, 6); c.fillRect(-11.6, -20, 1, 6); fillRound(c, -15, -21, 4.8, 1.6, 0.8); dot(c, -15.2, -0.6, 1.1); dot(c, -10.8, -0.6, 1.1); },
   glow: c => { c.save(); c.translate(9, -26); c.rotate(0.35); fillRound(c, -1.3, -13, 2.6, 14, 1.3); c.restore(); },
+  hood: c => { c.beginPath(); c.arc(0, HEAD_Y - 0.6, 9, Math.PI * 0.82, Math.PI * 1.98); c.quadraticCurveTo(4, HEAD_Y - 6.4, 0.5, HEAD_Y - 6); c.quadraticCurveTo(-5.5, HEAD_Y - 4, -5, HEAD_Y + 6.4); c.fill(); poly(c, [-4, HEAD_Y - 8, 2, HEAD_Y - 9, -9, HEAD_Y - 14]); },
+  cowboy: c => { poly(c, [-5.8, HEAD_Y - 5, 5.8, HEAD_Y - 5, 5, HEAD_Y - 13.4, 1.6, HEAD_Y - 12, 0, HEAD_Y - 13.2, -1.6, HEAD_Y - 12, -5, HEAD_Y - 13.4]); c.beginPath(); c.moveTo(-14, HEAD_Y - 9); c.quadraticCurveTo(-11, HEAD_Y - 3, 0, HEAD_Y - 3); c.quadraticCurveTo(11, HEAD_Y - 3, 14, HEAD_Y - 9); c.quadraticCurveTo(9, HEAD_Y - 6.4, 0, HEAD_Y - 6.6); c.quadraticCurveTo(-9, HEAD_Y - 6.4, -14, HEAD_Y - 9); c.fill(); },
+  boater: c => { c.fillRect(-6.6, HEAD_Y - 11.6, 13.2, 6); dot(c, 0, HEAD_Y - 11.6, 6.6, 1.8); dot(c, 0, HEAD_Y - 5.4, 11.8, 3.2); },
+  hatBand: c => { c.fillStyle = INK; c.fillRect(-6.7, HEAD_Y - 8.6, 13.4, 2.2); },
+  hardhat: c => { c.beginPath(); c.arc(0, HEAD_Y - 3.4, 8.4, Math.PI, 0); c.fill(); fillRound(c, -9.6, HEAD_Y - 4.6, 21, 2.6, 1.3); fillRound(c, -1.8, HEAD_Y - 13, 3.6, 4, 1.4); },
+  headband: c => { fillRound(c, -8.2, HEAD_Y - 6.2, 16.4, 3.6, 1.2); },
+  visor: c => { c.beginPath(); c.arc(0, HEAD_Y - 1.6, 8.2, Math.PI * 1.08, Math.PI * 1.92); c.arc(0, HEAD_Y + 1.6, 8.2, Math.PI * 1.88, Math.PI * 1.12, true); c.fill(); fillRound(c, 1, HEAD_Y - 5.4, 13, 3, 1.5); },
+  bandana: c => { c.beginPath(); c.arc(0, HEAD_Y - 1.8, 8.2, Math.PI, 0); c.fill(); fillRound(c, -8.6, HEAD_Y - 4, 17.2, 2.6, 1); poly(c, [-7.4, HEAD_Y - 3.6, -14, HEAD_Y - 5, -12, HEAD_Y - 1, -14.6, HEAD_Y + 2, -8, HEAD_Y - 0.6]); },
+  headdress: c => { c.beginPath(); c.arc(0, HEAD_Y - 1.6, 8.6, Math.PI, 0); c.fill(); poly(c, [-8.6, HEAD_Y - 2, -4.8, HEAD_Y - 3, -5.4, HEAD_Y + 11, -12, HEAD_Y + 11]); poly(c, [8.6, HEAD_Y - 2, 7.2, HEAD_Y - 3, 7.6, HEAD_Y + 11, 11.6, HEAD_Y + 11]); fillRound(c, -8.6, HEAD_Y - 5, 17.2, 2.6, 1); },
+  headdressLines: c => { c.fillStyle = SHADE; for (const y of [0, 3.6, 7.2]) { c.fillRect(-11.4, HEAD_Y + y, 6.2, 1.5); c.fillRect(7.6, HEAD_Y + y, 3.6, 1.5); } },
+  fur: c => { dot(c, 0, HEAD_Y - 6, 9.4, 6); for (const x of [-8, -4, 0, 4, 8]) dot(c, x, HEAD_Y - 3.4 - (x === 0 ? 1 : 0), 2.8); dot(c, -6, HEAD_Y - 11, 2.6); dot(c, 6, HEAD_Y - 11, 2.6); },
+  dome: c => { c.beginPath(); c.arc(0, HEAD_Y - 0.6, 10.6, 0, 7); c.arc(1.6, HEAD_Y + 0.4, 7.6, 0, 7, true); c.fill('evenodd'); fillRound(c, -7, HEAD_Y + 7.4, 14, 3, 1.4); },
+  horned: c => { c.beginPath(); c.arc(0, HEAD_Y - 2.6, 8.4, Math.PI, 0); c.fill(); fillRound(c, -8.8, HEAD_Y - 4.4, 17.6, 3, 1); },
+  horns: c => { c.fillStyle = '#fff8ea'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 7, HEAD_Y - 8); c.quadraticCurveTo(s * 13, HEAD_Y - 8, s * 12.4, HEAD_Y - 15); c.quadraticCurveTo(s * 9.6, HEAD_Y - 12, s * 5, HEAD_Y - 10.4); c.fill(); } },
+  santa: c => { c.beginPath(); c.moveTo(-8, HEAD_Y - 4); c.quadraticCurveTo(-6, HEAD_Y - 14, 1, HEAD_Y - 15); c.quadraticCurveTo(-11, HEAD_Y - 18, -13.4, HEAD_Y - 6); c.lineTo(-8, HEAD_Y - 6); c.lineTo(8, HEAD_Y - 4); c.quadraticCurveTo(7, HEAD_Y - 12, 0, HEAD_Y - 15); c.fill(); },
+  trim: c => { c.fillStyle = '#fff8ea'; fillRound(c, -9, HEAD_Y - 5.6, 18, 3.8, 1.9); dot(c, -13, HEAD_Y - 5, 2.7); },
+  goggles: c => { c.fillStyle = INK; fillRound(c, -4.4, HEAD_Y - 2.6, 12, 5.4, 2.4); c.fillStyle = '#86c5da'; fillRound(c, -3.4, HEAD_Y - 1.7, 10, 3.6, 1.7); },
+  mask: c => { c.beginPath(); c.ellipse(-0.8, HEAD_Y + 0.2, 3.9, 2.9, 0, 0, 7); c.ellipse(4.9, HEAD_Y + 0.2, 3.4, 2.9, 0, 0, 7); c.fill(); poly(c, [-4, HEAD_Y - 1, -8, HEAD_Y - 5, -2, HEAD_Y - 2.4]); },
+  skis: c => { fillRound(c, -11, -1.6, 21, 1.9, 0.9); fillRound(c, -7, 0.8, 21, 1.9, 0.9); },
+  scarf: c => { fillRound(c, -6.6, -28.6, 13.2, 4, 2); fillRound(c, 1, -27, 4.2, 12, 1.4); },
+  umbrella: c => { c.fillStyle = INK; c.fillRect(8.2, -66, 1.1, 44); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(-9, -59); c.quadraticCurveTo(-4, -73, 4, -73.4); c.quadraticCurveTo(14, -73, 17.6, -59); c.quadraticCurveTo(13.5, -62, 9.4, -59); c.quadraticCurveTo(4.2, -62, 0, -59); c.quadraticCurveTo(-4.6, -62, -9, -59); c.fill(); },
+  skates: c => { c.fillStyle = '#fff8ea'; fillRound(c, -6, -4, 6, 3.6, 1.2); fillRound(c, 0.4, -4, 6, 3.6, 1.2); c.fillStyle = INK; for (const x of [-4.6, -1.4, 1.8, 5]) dot(c, x, 0.4, 1.1); },
   drumTop: c => { c.fillStyle = '#fff8ea'; dot(c, 3, -20, 6.5, 2.4); },
 } satisfies Record<string, Draw>;
 

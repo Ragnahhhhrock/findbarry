@@ -15,6 +15,7 @@ export const festival: SceneDef = {
   },
   hat: 'Yellow bucket hat',
   top: 'Teal jumper',
+  sound: 'blackout',
   dress: (look, rng) => rng() > 0.7 ? { ...look, balloon: null, glow: pick(rng, [0xff9fb5, 0x9fe8ff, 0xfff3c9]) } : { ...look, balloon: null },
   build(p) {
     const kit = new Kit(p, 77);

@@ -1,9 +1,10 @@
-import type { Distraction } from './levels';
-
 /**
  * All sound is synthesised in the browser, so there are no audio files to
  * download or license. The lo-fi track is generated live and never loops exactly.
  */
+export type Sound = 'click' | 'wrong' | 'found' | 'lost' | 'tick' | 'go' | 'birds' | 'balloons' | 'band'
+  | 'wave' | 'train' | 'chariots' | 'blackout' | 'confetti' | 'cheer' | 'crash' | 'rumble' | 'chime' | 'boom' | 'moo' | 'float' | 'swing' | 'arcade';
+
 const TEMPO = 74;
 const STEP = 60 / TEMPO / 4;
 const SWING = STEP * 0.3;
@@ -147,7 +148,7 @@ export class GameAudio {
     s.start(t, Math.random() * 0.7, len + 0.05);
   }
 
-  play(name: 'click' | 'wrong' | 'found' | 'lost' | 'tick' | 'go' | Distraction) {
+  play(name: Sound) {
     if (!this.ctx || !this.soundOn) return;
     const t = this.ctx.currentTime + 0.005, out = this.sfx;
     const notes = (list: number[], gap: number, len: number, type: OscillatorType = 'triangle') =>
@@ -175,6 +176,15 @@ export class GameAudio {
         break;
       case 'blackout': notes([57, 50, 43], 0.12, 0.35, 'sine'); for (let i = 0; i < 14; i++) this.hit(t + 0.3 + i * 0.07, 1500 + Math.random() * 700, 0.3, 0.12, out); break;
       case 'confetti': this.hit(t, 1700, 0.12, 0.8, out); notes([72, 76, 79, 84], 0.07, 0.25); for (let i = 0; i < 12; i++) this.hit(t + 0.2 + i * 0.09, 2000 + Math.random() * 1200, 0.1, 0.12, out); break;
+      case 'cheer': for (let i = 0; i < 18; i++) this.hit(t + i * 0.08, 900 + Math.random() * 900, 0.35, 0.16, out); notes([67, 71, 74, 79], 0.1, 0.4); break;
+      case 'crash': for (let i = 0; i < 14; i++) this.hit(t + i * 0.055 + Math.random() * 0.03, 1400 + Math.random() * 2400, 0.09, 0.45 * (1 - i / 18), out); break;
+      case 'rumble': for (let i = 0; i < 16; i++) this.hit(t + i * 0.13, 130 + Math.random() * 60, 0.3, 0.9, out); break;
+      case 'chime': notes([79, 76, 72, 76], 0.24, 0.6, 'sine'); break;
+      case 'boom': this.hit(t, 120, 0.8, 1.4, out); this.hit(t, 700, 0.25, 0.5, out); notes([36, 31], 0.06, 0.5, 'sine'); break;
+      case 'moo': for (const [at, m] of [[0, 45], [0.55, 43], [1.2, 47]]) { const o = this.voice('sawtooth', hz(m), t + at, 0.6, 0.12, out); o.frequency.linearRampToValueAtTime(hz(m - 3), t + at + 0.55); } for (let i = 0; i < 18; i++) this.hit(t + i * 0.12, 260, 0.08, 0.5, out); break;
+      case 'float': notes([60, 64, 67, 71, 74, 79, 83], 0.16, 0.7, 'sine'); break;
+      case 'swing': notes([65, 68, 72, 70, 68, 72, 77], 0.15, 0.22); for (let i = 0; i < 8; i++) this.hit(t + i * 0.3 + (i % 2) * 0.06, 7000, 0.05, 0.4, out); break;
+      case 'arcade': notes([72, 84, 79, 91, 76, 88, 84, 96], 0.07, 0.08); break;
       case 'birds': for (let i = 0; i < 12; i++) this.hit(t + i * 0.09, 1200 + Math.random() * 900, 0.07, 0.3, out); break;
     }
   }
