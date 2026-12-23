@@ -1,0 +1,22 @@
+/* The frame is 432x768, filmed at 2.5x. Social apps cover the top 100px and the bottom 150px or so. */
+body { font-family: "Nunito", sans-serif; }
+.hud { top: 92px; left: 20px; right: 20px; }
+.say { position: absolute; left: 50%; white-space: nowrap; background: var(--ink); color: var(--paper); font-weight: 900; letter-spacing: -.01em; line-height: 1.1; padding: 9px 20px 11px; border-radius: 20px; }
+.say.big { font-size: 40px; }
+.say.mid { font-size: 30px; }
+.say.tag { font-size: 23px; padding: 7px 15px 8px; border-radius: 15px; background: var(--paper); color: var(--ink); }
+.say.hot { background: var(--accent); color: var(--ink); }
+#finger { position: absolute; left: 0; top: 0; }
+#finger i, #finger b { position: absolute; border-radius: 50%; width: 52px; height: 52px; margin: -26px; }
+#finger i { background: rgba(255, 248, 234, .6); border: 4px solid var(--ink); }
+#finger b { border: 5px solid var(--paper); }
+#end { position: absolute; inset: 0; }
+.peekbox { position: absolute; left: 0; right: 0; top: 118px; height: 236px; overflow: hidden; text-align: center; }
+.peekbox canvas { height: 232px; width: auto; }
+.endcard { position: absolute; left: 24px; right: 24px; top: 350px; background: var(--paper); border-radius: 30px; padding: 24px 10px 24px; text-align: center; }
+.logo { font-size: 70px; font-weight: 900; line-height: 1; letter-spacing: -.03em; }
+.logo span { display: inline-block; white-space: pre; }
+.endcard p { font-weight: 800; }
+.line { font-size: 24px; margin-top: 10px; }
+.url { font-size: 21px; margin: 18px auto 0; background: var(--ink); color: var(--paper); border-radius: 15px; padding: 11px 0 12px; width: 350px; letter-spacing: -.01em; }
+.free { font-size: 19px; margin-top: 12px; }

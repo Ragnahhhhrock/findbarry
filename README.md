@@ -41,3 +41,4 @@ Google Analytics needs `VITE_GA_ID` in `.env.production.local` (see `.env.exampl
 | `src/camera.ts` | Pinch, pan, wheel zoom and taps |
 | `src/analytics.ts` | Google Analytics loader and game events |
 | `src/audio.ts` | Generated lo-fi music and sound effects |
+| `promo/` | The portrait promo video, and the script that films it from the game's own scenes (`promo/render.mjs`) |
