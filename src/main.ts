@@ -387,12 +387,14 @@ const actions: Record<string, () => void> = {
   zoomout: () => camera.zoomBy(1 / 1.5),
 };
 
+// Any tap can start the sound, or bring it back after a call or another app stopped it.
+for (const type of ['touchend', 'click', 'keydown']) addEventListener(type, () => audio.unlock(), { capture: true, passive: true });
+
 ui.addEventListener('click', e => {
   const link = (e.target as Element).closest<HTMLElement>('[data-coffee]');
   if (link) track('coffee_click', { from: link.dataset.coffee! });
   const button = (e.target as Element).closest<HTMLElement>('button');
   if (!button) return;
-  audio.unlock();
   const { act } = button.dataset;
   if (act) actions[act]();
   if (act !== 'go') audio.play('click');

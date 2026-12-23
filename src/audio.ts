@@ -20,10 +20,26 @@ const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 const load = (key: string) => { try { return localStorage.getItem(key) !== 'off'; } catch { return true; } };
 const save = (key: string, on: boolean) => { try { localStorage.setItem(key, on ? 'on' : 'off'); } catch { /* storage blocked */ } };
 
+/** Half a second of silence, for phones without the audio session setting. */
+function silentWav() {
+  const samples = 4000, bytes = new Uint8Array(44 + samples).fill(128), v = new DataView(bytes.buffer);
+  const text = (at: number, s: string) => { for (let i = 0; i < s.length; i++) bytes[at + i] = s.charCodeAt(i); };
+  text(0, 'RIFF'); v.setUint32(4, 36 + samples, true); text(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  text(36, 'data'); v.setUint32(40, samples, true);
+  return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+}
+
+const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+/** iPads say they are Macs, so look for a touch screen too. */
+const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
 export class GameAudio {
   musicOn = load('fb-music');
   soundOn = load('fb-sound');
   private ctx: AudioContext | null = null;
+  private silence: HTMLAudioElement | null = null;
   private music!: GainNode;
   private tone!: BiquadFilterNode;
   private sfx!: GainNode;
@@ -34,21 +50,39 @@ export class GameAudio {
 
   /** Browsers only allow sound after a tap, so call this from a tap handler. */
   unlock() {
+    this.claimSpeaker();
     if (!this.ctx) this.build();
-    if (this.ctx!.state !== 'running') void this.ctx!.resume();
+    if (this.ctx!.state !== 'running') this.ctx!.resume().catch(() => { /* the next tap tries again */ });
   }
 
-  suspend() { void this.ctx?.suspend(); }
-  resume() { void this.ctx?.resume(); }
+  /**
+   * An iPhone on silent mutes generated sound unless the page says that it plays media. Older versions
+   * have no setting for that, but playing an audio file, even a silent one, does the same.
+   */
+  private claimSpeaker() {
+    const wanted = this.musicOn || this.soundOn;
+    if (session) { session.type = wanted ? 'playback' : 'ambient'; return; }
+    if (!isApple) return;
+    if (!wanted) { this.silence?.pause(); return; }
+    if (!this.silence) {
+      this.silence = new Audio(silentWav());
+      this.silence.loop = true;
+    }
+    if (this.silence.paused) this.silence.play().catch(() => { /* the next tap tries again */ });
+  }
 
-  toggleMusic() { this.musicOn = !this.musicOn; save('fb-music', this.musicOn); this.applyMusic(); }
-  toggleSound() { this.soundOn = !this.soundOn; save('fb-sound', this.soundOn); }
+  suspend() { this.silence?.pause(); this.ctx?.suspend().catch(() => {}); }
+  /** Coming back to the page may not count as a tap. If this fails, the next tap calls `unlock`. */
+  resume() { if (this.ctx) this.unlock(); }
+
+  toggleMusic() { this.musicOn = !this.musicOn; save('fb-music', this.musicOn); this.claimSpeaker(); this.applyMusic(); }
+  toggleSound() { this.soundOn = !this.soundOn; save('fb-sound', this.soundOn); this.claimSpeaker(); }
 
   duck(on: boolean) { this.ducked = on; this.applyMusic(); }
 
   private applyMusic() {
     if (!this.ctx) return;
-    this.music.gain.setTargetAtTime(this.musicOn ? (this.ducked ? 0.22 : 0.55) : 0, this.ctx.currentTime, 0.12);
+    this.music.gain.setTargetAtTime(this.musicOn ? (this.ducked ? 0.4 : 1) : 0, this.ctx.currentTime, 0.12);
   }
 
   private build() {
@@ -63,7 +97,7 @@ export class GameAudio {
     this.tone.frequency.value = 2600;
     this.tone.connect(this.music);
     this.sfx = ctx.createGain();
-    this.sfx.gain.value = 0.5;
+    this.sfx.gain.value = 0.7;
     this.sfx.connect(out);
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -101,13 +135,15 @@ export class GameAudio {
     const bar = Math.floor(step / 16);
     const chord = CHORDS[bar];
     if (s === 0 || (s === 10 && Math.random() < 0.6)) {
-      chord.slice(1).forEach((m, i) => this.keys(m, t + i * 0.018, s === 0 ? 2.6 : 1.1, s === 0 ? 0.085 : 0.05));
+      chord.slice(1).forEach((m, i) => this.keys(m, t + i * 0.018, s === 0 ? 2.6 : 1.1, s === 0 ? 0.13 : 0.08));
     }
-    if (s === 0 || s === 7 || (s === 11 && bar % 2)) this.voice('triangle', hz(chord[0]), t, s === 0 ? 0.75 : 0.35, 0.26);
+    if (s === 0 || s === 7 || (s === 11 && bar % 2)) this.voice('triangle', hz(chord[0]), t, s === 0 ? 0.75 : 0.35, 0.2);
+    // Phone speakers can't play the bass note, so its octaves carry the line.
+    if (s === 0 || s === 7) this.voice('triangle', hz(chord[0] + 24), t, 0.4, 0.07);
     if (s === 0 || s === 9 || (s === 6 && bar % 4 === 3)) this.kick(t);
     if (s === 4 || s === 12) this.hit(t, 1700, 0.13, 0.2);
     if (s % 2 === 0) this.hit(t, 7000, 0.035, s % 4 === 2 ? 0.1 : 0.06);
-    if (bar % 4 !== 0 && s % 2 === 0 && Math.random() < 0.16) this.keys(MELODY[Math.floor(Math.random() * MELODY.length)], t, 0.9, 0.055);
+    if (bar % 4 !== 0 && s % 2 === 0 && Math.random() < 0.16) this.keys(MELODY[Math.floor(Math.random() * MELODY.length)], t, 0.9, 0.1);
   }
 
   private voice(type: OscillatorType, freq: number, t: number, len: number, vol: number, out: AudioNode = this.tone) {
@@ -131,7 +167,7 @@ export class GameAudio {
   }
 
   private kick(t: number) {
-    const o = this.voice('sine', 110, t, 0.26, 0.5);
+    const o = this.voice('sine', 110, t, 0.26, 0.4);
     o.frequency.setValueAtTime(110, t);
     o.frequency.exponentialRampToValueAtTime(42, t + 0.11);
   }
