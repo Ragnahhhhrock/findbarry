@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Find Barry promo</title>
+<link rel="stylesheet" href="/src/style.css">
+<link rel="stylesheet" href="/promo/promo.css">
+</head>
+<body>
+<div id="stage"></div>
+<div id="ui">
+  <div class="hud" hidden>
+    <div class="wanted"></div>
+    <div class="clock"><div class="bar"></div><div class="time"></div></div>
+    <button aria-label="Pause"><svg width="18" height="18" fill="currentColor"><rect x="2" y="1" width="5" height="16" rx="1.5"/><rect x="11" y="1" width="5" height="16" rx="1.5"/></svg></button>
+  </div>
+  <div id="labels"></div>
+  <div id="finger" hidden><i></i><b></b></div>
+  <div id="thumb" hidden><div class="words"><span>Find</span><span>Barry</span></div><div class="chip">How hard can it be?</div></div>
+  <div id="end" hidden>
+    <div class="peekbox"></div>
+    <div class="endcard"><div class="logo"></div><p class="line">26 places. One moustache.</p><p class="url">findbarry.30products30days.com</p><p class="free">Play free in your browser</p></div>
+  </div>
+</div>
+<script type="module" src="/promo/promo.ts"></script>
+</body>
+</html>
